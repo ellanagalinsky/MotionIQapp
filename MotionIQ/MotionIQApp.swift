@@ -1,17 +1,23 @@
-//
-//  MotionIQApp.swift
-//  MotionIQ
-//
-//  Created by Ellana Galinsky on 3/13/26.
-//
-
 import SwiftUI
 
 @main
 struct MotionIQApp: App {
+    @State private var appState = AppState()
+    
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            Group {
+                if appState.needsOnboarding {
+                    OnboardingContainerView()
+                } else {
+                    MainTabView()
+                }
+            }
+            .environment(appState)
+            .preferredColorScheme(.dark)
+            .task {
+                await ExerciseRepository.shared.refresh()
+            }
         }
     }
 }

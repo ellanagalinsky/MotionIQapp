@@ -1,24 +1,21 @@
-//
-//  ContentView.swift
-//  MotionIQ
-//
-//  Created by Ellana Galinsky on 3/13/26.
-//
-
 import SwiftUI
 
+/// Root view kept for backwards compatibility.
+/// The app entry point is now in MotionIQApp, which routes
+/// directly to OnboardingContainerView or MainTabView.
 struct ContentView: View {
+    @Environment(AppState.self) private var appState
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        if appState.needsOnboarding {
+            OnboardingContainerView()
+        } else {
+            MainTabView()
         }
-        .padding()
     }
 }
 
 #Preview {
     ContentView()
+        .environment(AppState())
 }
