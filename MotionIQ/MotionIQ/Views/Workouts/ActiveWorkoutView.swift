@@ -22,7 +22,9 @@ struct ExerciseLog: Identifiable {
         self.workoutItem = item
         self.targetSets = item.sets
         self.targetReps = item.reps
-        self.sets = (0..<item.sets).map { _ in SetLog() }
+        // Prefill with the recommended load so the user only edits what differs
+        let seed = item.prescribedWeightLbs ?? 0
+        self.sets = (0..<item.sets).map { _ in SetLog(weight: seed) }
     }
 }
 
@@ -30,12 +32,15 @@ struct ExerciseLog: Identifiable {
 struct ActiveWorkoutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppState.self) private var appState
+    let workout: Workout
     @State private var exercises: [ExerciseLog]
     @State private var elapsedSeconds: Int = 0
     @State private var timer: Timer?
     @State private var showFinishConfirmation = false
+    @State private var showFlareCheck = false
 
-    init(items: [WorkoutItem]) {
+    init(workout: Workout, items: [WorkoutItem]) {
+        self.workout = workout
         _exercises = State(initialValue: items.map { ExerciseLog(from: $0) })
     }
 
@@ -71,6 +76,7 @@ struct ActiveWorkoutView: View {
                     }
                     .padding(.horizontal, MIQSpacing.lg)
                 }
+                .scrollDismissesKeyboard(.immediately)
 
                 bottomBar
             }
@@ -78,15 +84,33 @@ struct ActiveWorkoutView: View {
         .navigationBarBackButtonHidden()
         #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
+        // The session owns the bottom edge — the tab bar would cover the Finish bar
+        .toolbar(.hidden, for: .tabBar)
         #endif
-        .onAppear { startTimer() }
-        .onDisappear { stopTimer() }
+        .onAppear {
+            startTimer()
+            withAnimation(DesignSystem.Animation.quick) { appState.isTabBarHidden = true }
+        }
+        .onDisappear {
+            stopTimer()
+            withAnimation(DesignSystem.Animation.quick) { appState.isTabBarHidden = false }
+        }
         .confirmationDialog("Finish Workout?", isPresented: $showFinishConfirmation) {
-            Button("Finish & Save") { finishWorkout() }
+            Button("Finish & Save") { showFlareCheck = true }
             Button("Discard", role: .destructive) { dismiss() }
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("\(completedSets)/\(totalSets) sets completed")
+        }
+        // Every finish goes through the flare-up question; answers shape the next two weeks
+        .sheet(isPresented: $showFlareCheck) {
+            FlareCheckSheet(
+                exercises: exercises.map(\.workoutItem.exercise),
+                injuries: appState.selectedInjuries.filter(\.isActive)
+            ) { reports in
+                showFlareCheck = false
+                finishWorkout(flares: reports)
+            }
         }
     }
 
@@ -165,9 +189,26 @@ struct ActiveWorkoutView: View {
                             .tracking(0.3)
                             .lineLimit(1)
 
-                        Text("\(log.wrappedValue.targetSets) sets \u{00D7} \(log.wrappedValue.targetReps)")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
+                        HStack(spacing: 6) {
+                            Text("\(log.wrappedValue.targetSets) sets \u{00D7} \(log.wrappedValue.targetReps)")
+                                .font(DesignSystem.Typography.caption)
+                                .foregroundStyle(DesignSystem.Colors.textTertiary)
+                            if let rec = log.wrappedValue.workoutItem.prescribedWeightLbs {
+                                Text("REC \(appState.weightUnit.format(lbs: rec).uppercased())")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .tracking(0.5)
+                                    .foregroundStyle(DesignSystem.Colors.accent)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(DesignSystem.Colors.accentMuted)
+                                    .clipShape(Capsule())
+                            } else if appState.strengthProfile.exerciseAcceptsWeight(exercise) && !exercise.isRehab {
+                                Text("LOG WEIGHT → REC NEXT TIME")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .tracking(0.5)
+                                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+                            }
+                        }
                     }
 
                     Spacer()
@@ -186,9 +227,13 @@ struct ActiveWorkoutView: View {
                     .frame(height: 0.5)
 
                 VStack(spacing: 0) {
-                    setCountAdjuster(log: log)
-                        .padding(.horizontal, MIQSpacing.lg)
-                        .padding(.vertical, MIQSpacing.md)
+                    HStack {
+                        setCountAdjuster(log: log)
+                        Spacer()
+                        PainReportButton(exercise: exercise)
+                    }
+                    .padding(.horizontal, MIQSpacing.lg)
+                    .padding(.vertical, MIQSpacing.md)
 
                     HStack {
                         Text("SET")
@@ -300,8 +345,22 @@ struct ActiveWorkoutView: View {
 
             Spacer()
 
+            // Zero shows as an empty field so typing doesn't append to a "0".
+            // Stored in pounds; shown and typed in the person's unit.
+            let unit = appState.weightUnit
+            let weightBinding = Binding<Double?>(
+                get: {
+                    guard setLog.wrappedValue.weight > 0 else { return nil }
+                    return (unit.display(lbs: setLog.wrappedValue.weight) * 10).rounded() / 10
+                },
+                set: { setLog.wrappedValue.weight = unit.toLbs($0 ?? 0) }
+            )
+            let repsBinding = Binding<Int?>(
+                get: { setLog.wrappedValue.reps > 0 ? setLog.wrappedValue.reps : nil },
+                set: { setLog.wrappedValue.reps = $0 ?? 0 }
+            )
             HStack(spacing: 4) {
-                TextField("0", value: setLog.weight, format: .number)
+                TextField("0", value: weightBinding, format: .number)
                     .font(DesignSystem.Typography.subheadline)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .multilineTextAlignment(.center)
@@ -314,13 +373,13 @@ struct ActiveWorkoutView: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(DesignSystem.Colors.surface)
                     )
-                Text("lb")
+                Text(unit.symbol)
                     .font(DesignSystem.Typography.caption2)
                     .foregroundStyle(DesignSystem.Colors.textTertiary)
             }
             .frame(width: 80)
 
-            TextField("0", value: setLog.reps, format: .number)
+            TextField("0", value: repsBinding, format: .number)
                 .font(DesignSystem.Typography.subheadline)
                 .foregroundStyle(DesignSystem.Colors.textPrimary)
                 .multilineTextAlignment(.center)
@@ -385,7 +444,7 @@ struct ActiveWorkoutView: View {
                 .buttonStyle(ScaleButtonStyle())
 
                 Button {
-                    finishWorkout()
+                    showFlareCheck = true
                 } label: {
                     HStack(spacing: 6) {
                         if allComplete {
@@ -433,20 +492,28 @@ struct ActiveWorkoutView: View {
 
     // MARK: - Finish
 
-    private func finishWorkout() {
+    private func finishWorkout(flares: [FlareReport]) {
         stopTimer()
-        dismiss()
+        let snapshot = exercises
+        let duration = elapsedSeconds
+        appState.completeWorkout(workout: workout, exercises: snapshot, durationSeconds: duration, flares: flares)
+        // Let the sheet close before the screen underneath goes away
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            dismiss()
+        }
     }
 }
 
 #Preview {
+    let workout = Workout(name: "Push Day — Week 1")
     let items = [
         WorkoutItem(id: UUID(), exercise: Exercise(name: "Wall Sit Isometric Hold", movementPattern: "squat", movementTags: ["isometric"], primaryMuscles: ["quadriceps"], isRehab: true), sets: 3, reps: "30-45 sec", reason: "Isometric hold to reduce pain around your knee."),
         WorkoutItem(id: UUID(), exercise: Exercise(name: "Banded Terminal Knee Extension", movementPattern: "rehab", primaryMuscles: ["quadriceps"], isRehab: true), sets: 3, reps: "10-15", reason: "Controlled loading to promote tissue healing."),
         WorkoutItem(id: UUID(), exercise: Exercise(name: "Lat Pulldown", movementPattern: "pull", movementTags: ["compound"], primaryMuscles: ["lats"]), sets: 4, reps: "8-12", reason: "Pull movement away from injury site."),
     ]
     return NavigationStack {
-        ActiveWorkoutView(items: items)
+        ActiveWorkoutView(workout: workout, items: items)
     }
     .environment(AppState())
 }

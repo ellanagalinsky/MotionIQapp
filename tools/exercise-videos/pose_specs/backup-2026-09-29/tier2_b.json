@@ -1,0 +1,576 @@
+{
+  "EX0098": {
+    "camera": "side",
+    "equipment": "A barbell fixed in a power rack or Smith machine at the height of a standing person's waist, roughly 90 centimetres above the floor. The athlete hangs underneath it, gripping the bar itself with an overhand grip, palms facing toward the feet, hands slightly wider than shoulder-width. The hands are on the bar and the heels are on the floor at the same time, so at the start the bar is one straight arm's length above the chest and at the end the bar is level with the lower chest.",
+    "start_pose": "Hanging underneath the bar, face up, with both arms fully straight and vertical. The body is one straight rigid line from the heels through the hips and shoulders to the head, inclined only about 15 degrees above the floor, with the shoulders about 30 centimetres above the floor. Legs straight and together, heels resting on the floor with toes pointing up. The chest is directly below the bar. Hips are in line with the shoulders and ankles, not sagging. Head in line with the spine, eyes looking up.",
+    "end_pose": "Body pulled up so the lower chest touches the bar. Elbows fully bent and pointing back and down, passing behind the torso, about 45 degrees out from the sides. Shoulder blades squeezed together, shoulders down away from the ears. The body is still one straight line from heels to head, now inclined about 35 degrees above the floor. Heels on the floor, legs straight. Head in line with the spine, chin not reaching toward the bar.",
+    "motion": "The athlete pulls the chest up to the bar by driving the elbows back, pauses, then lowers under control over two seconds until the arms are straight. The body stays rigid like a plank and pivots on the heels. The hips never sag or pike.",
+    "avoid": "hips sagging toward the floor, hips piked up, chin jutting toward the bar, shrugged shoulders, feet flat with knees bent, underhand grip, bar above head height",
+    "mid_pose": "Halfway up: elbows bent about 90 degrees, chest midway between the hanging position and the bar, body in one straight line from heels to head and inclined about 25 degrees above the floor, heels on the floor.",
+    "checks": {
+      "start": [
+        "Every visible arm is fully straight and the bar is a full arm's length above the chest, not touching the chest",
+        "The athlete is face up underneath the bar with the chest below the bar",
+        "The heels are on the floor with the legs straight"
+      ],
+      "mid": [
+        "The elbows are partly bent and the bar is above the chest, closer than arm's length but not touching it",
+        "The body forms one straight line from heels to head"
+      ],
+      "end": [
+        "The bar is level with the lower chest and touching or within a few centimetres of it, not at the neck and not at the stomach",
+        "The elbows are bent and point back behind the torso",
+        "The body forms one straight line from heels to head"
+      ],
+      "always": [
+        "The bar is fixed in a rack about one metre above the floor, not at head height of a standing person and not overhead",
+        "Every visible hand grips the bar itself with an overhand grip",
+        "The hips are in line with the shoulders and ankles, not sagging and not piked",
+        "The heels are in contact with the floor",
+        "The shoulders are not shrugged up toward the ears"
+      ]
+    }
+  },
+  "EX0036": {
+    "_notes": "Two-handed Russian-style swing finishing at chest height, not the American overhead version. The clip starts at the bottom of the backswing (the hinge) and ends at the top of the swing, because that is where the working phase of each repetition begins and ends.",
+    "camera": "side",
+    "equipment": "One kettlebell held by its handle in both hands, palms facing the body, hands side by side. No other equipment.",
+    "start_pose": "Bottom of the backswing in a hip-hinge position. Feet flat, slightly wider than shoulder-width. Hips pushed far back, knees bent only about 20 degrees, shins nearly vertical. Torso leaning forward about 45 degrees or a little more, back flat in one straight line from hips to head. Arms straight, with the kettlebell swung back between the legs, high up behind the knees close to the groin, and the forearms touching the inner thighs. Head in line with the spine.",
+    "end_pose": "Standing fully upright with hips and knees completely straight. Torso vertical, not leaning backward. Both arms straight and extended in front of the body, horizontal or just below horizontal, so the kettlebell is level with the chest or shoulders, with the bottom of the kettlebell pointing away from the athlete. Shoulders down away from the ears. Feet flat, heels on the floor. Head level.",
+    "motion": "From the hinge, the athlete snaps the hips forward and stands tall, and this hip drive swings the kettlebell forward and up in an arc to chest height with the arms straight. The kettlebell then falls back along the same arc and the athlete hinges at the hips to let it pass back between the legs. The knees bend only a little, the back stays flat, and the arms act like ropes and do not lift the weight.",
+    "avoid": "rounded back, squatting with deep knee bend, kettlebell lifted overhead, leaning backward at the top, bent elbows lifting the weight, shrugged shoulders, heels lifting, kettlebell swinging below knee height toward the floor",
+    "mid_pose": "Halfway up: hips and knees almost straight, torso leaning forward only about 15 degrees, arms straight and angled downward about 45 degrees so the kettlebell is in front of the body, level with the hips or waist, back flat.",
+    "checks": {
+      "start": [
+        "The kettlebell is between the legs and behind the knees, level with the upper thighs, not below knee height and not in front of the body",
+        "The hips are pushed back with the torso leaning forward",
+        "The knees are only slightly bent, not in a deep squat",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "mid": [
+        "The kettlebell is in front of the body, level with the hips or waist, not at chest height or higher",
+        "The hips and knees are nearly straight",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The kettlebell is at arm's length in front of the body, level with the chest or shoulders, not above the head and not at the waist",
+        "The torso is vertical, not leaning backward"
+      ],
+      "always": [
+        "Both hands grip the handle of a single kettlebell, not the round body of the kettlebell",
+        "Every visible arm is straight or very nearly straight",
+        "Both feet are flat on the floor"
+      ]
+    }
+  },
+  "EX0073": {
+    "_notes": "Performed standing (not half-kneeling) with a single arm. The right arm is the working arm. The clip starts with the bar at the shoulder and ends at full arm extension, because the repetition begins at the shoulder.",
+    "camera": "side",
+    "equipment": "A landmine: an Olympic barbell with one end anchored in a floor pivot about one and a half metres in front of the athlete, and weight plates loaded on the free end. The athlete holds the thick free end of the bar in the right hand only. The bar slopes upward from the floor anchor to the athlete's hand.",
+    "start_pose": "Standing facing the floor anchor with feet shoulder-width apart and flat, knees slightly bent. The right hand holds the end of the bar just in front of the right shoulder, palm facing inward toward the midline of the body. The right elbow is fully bent and tucked close to the ribs, pointing down, with the forearm in line with the bar. The left arm hangs at the left side or the left hand rests on the left hip. The torso leans very slightly forward toward the bar, back flat in one straight line from hips to head.",
+    "end_pose": "The right arm is fully straight, pressed upward and forward so the end of the bar is above and in front of the head, with the arm in line with the sloping bar. The right shoulder blade has moved forward and up with the arm. The torso has the same slight forward lean, back flat, ribs down, lower back not arched. Feet flat, knees slightly bent. Left arm at the side. Head level.",
+    "motion": "The athlete presses the end of the bar up and forward along its arc until the right arm is straight, pauses, then lowers it under control back to the front of the right shoulder. The torso stays still and square to the anchor, without twisting or leaning back.",
+    "avoid": "leaning backward, arched lower back, torso twisting, elbow flared out to the side, both hands on the bar, shrugged shoulder at the start, bar held across the back",
+    "mid_pose": "Halfway up: right elbow bent about 90 degrees, the end of the bar at about forehead height in front of the face, torso unchanged.",
+    "checks": {
+      "start": [
+        "The end of the bar is level with the right shoulder and held just in front of it, not at the waist and not overhead",
+        "The right elbow is fully bent and close to the ribs"
+      ],
+      "mid": [
+        "The right elbow is partly bent and the end of the bar is level with the face or forehead, above the shoulder but not at full arm's length",
+        "The torso is upright or leaning slightly forward, not leaning backward"
+      ],
+      "end": [
+        "The right arm is straight with the end of the bar above head height and in front of the body, not directly above or behind the head",
+        "The torso is upright or leaning slightly forward, not leaning backward",
+        "The lower back is not over-arched"
+      ],
+      "always": [
+        "One end of the barbell is anchored on the floor in front of the athlete",
+        "Only the right hand grips the free end of the bar itself, and the left hand is not on the bar",
+        "The athlete is standing on both feet",
+        "Both feet are flat on the floor"
+      ]
+    }
+  },
+  "EX0048": {
+    "_notes": "Bilateral version: the athlete faces the floor anchor and holds the end of the bar in both hands. A single-leg or side-on version also exists but is less common.",
+    "camera": "side",
+    "equipment": "A landmine: an Olympic barbell with one end anchored in a floor pivot about one and a half metres in front of the athlete, and weight plates loaded on the free end. The athlete holds the thick free end of the bar with both hands, fingers interlocked or one hand above the other, arms straight down in front of the body. The hands grip the end of the bar beyond the plates, so the plates sit just in front of the hands, between the athlete and the anchor.",
+    "start_pose": "Standing fully upright facing the floor anchor. Feet hip-width apart and flat. Hips straight, knees very slightly bent. Both arms hang straight down holding the end of the bar in front of the upper thighs. Shoulders back and down, chest lifted, torso vertical, head level.",
+    "end_pose": "Hip-hinge position. Hips pushed far back behind the heels, knees bent only about 15 to 20 degrees, shins vertical. Torso leaning forward until it is about 20 degrees above horizontal, back flat in one straight line from hips to head. Arms straight and hanging vertically, with the end of the bar lowered to just below knee height, in front of the top of the shins and close to them. The plates are about 45 centimetres in diameter, so at this height their lower edge is still clear of the floor. Head in line with the spine, eyes looking at the floor ahead.",
+    "motion": "The athlete pushes the hips straight back and lowers the end of the bar close to the legs over two seconds until it is just below the knees, then drives the hips forward to stand tall. The knees stay at the same slight bend, the arms stay straight and the back stays flat.",
+    "avoid": "rounded back, squatting with deep knee bend, bent elbows, plates resting on the floor, leaning back at the top, bar held across the back",
+    "mid_pose": "Halfway down: hips pushed back, torso leaning forward about 45 degrees, end of the bar at mid-thigh height close to the legs, arms straight, back flat.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips straight",
+        "The end of the bar is level with the upper thighs and close to them, not at the waist or chest"
+      ],
+      "mid": [
+        "The end of the bar is level with the middle of the thighs or just above the knees, not below the knees",
+        "The hips are pushed back and the torso leans forward",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The end of the bar is level with the knees or the top of the shins, not at the ankles, and the plates are off the floor",
+        "The torso leans far forward, close to parallel with the floor",
+        "The knees are only slightly bent, not in a squat",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "always": [
+        "One end of the barbell is anchored on the floor in front of the athlete",
+        "Both hands grip the free end of the bar itself",
+        "Every visible arm is straight with no bent elbow (an arm hidden behind the body is fine)",
+        "Both feet are flat on the floor"
+      ]
+    }
+  },
+  "EX0135": {
+    "_notes": "The bar is held with both hands cupped around its end at chest height (goblet style). The right leg is the working front leg and the left leg steps back. A version with the bar held in one hand at the shoulder also exists.",
+    "camera": "side",
+    "equipment": "A landmine: an Olympic barbell with one end anchored in a floor pivot about one and a half metres in front of the athlete, and weight plates loaded on the free end. The athlete holds the thick free end of the bar with both hands cupped around it, against the middle of the upper chest just below the chin.",
+    "start_pose": "Standing fully upright facing the floor anchor with both feet side by side, hip-width apart, flat on the floor. Hips and knees straight. Both hands hold the end of the bar against the upper chest with the elbows bent and pointing down, close to the ribs. Torso upright with a very slight lean toward the bar, chest lifted, head level.",
+    "end_pose": "Bottom of a reverse lunge. The left leg has stepped straight back. The front (right) foot is flat on the floor with the right knee bent 90 degrees directly above the ankle and the right shin vertical. The back (left) knee is bent about 90 degrees and hovers about three centimetres above the floor, directly under the hip, with the left foot on its toes. Torso upright with a very slight forward lean, back flat. The end of the bar is still held against the upper chest with both hands.",
+    "motion": "The athlete steps the left leg straight back and lowers until the left knee hovers just above the floor, keeping the right shin vertical and the bar against the chest, then pushes through the right heel to step back up to standing with feet together.",
+    "avoid": "front knee collapsing inward, front heel lifting, torso folding far forward, rounded back, back knee slamming on the floor, stepping forward instead of backward, bar drifting away from the chest",
+    "mid_pose": "Left leg stepped back and halfway down: both knees bent about 45 degrees, right heel flat, torso upright, bar against the upper chest.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with both feet side by side",
+        "The end of the bar is held at the upper chest"
+      ],
+      "mid": [
+        "The left foot is behind the body and both knees are partly bent",
+        "The torso is upright"
+      ],
+      "end": [
+        "The front knee is bent about 90 degrees with the front shin close to vertical",
+        "The back knee is hovering just above the floor, not resting on it",
+        "The front heel is flat on the floor",
+        "The torso is upright, not folded forward"
+      ],
+      "always": [
+        "One end of the barbell is anchored on the floor in front of the athlete",
+        "The free end of the bar is level with the upper chest and touching or within a few centimetres of it, not at waist height and not overhead",
+        "Both hands are cupped around the free end of the bar itself",
+        "The back is flat and straight from hips to head, not rounded"
+      ]
+    }
+  },
+  "EX0013": {
+    "camera": "side",
+    "equipment": "A landmine: an Olympic barbell with one end anchored in a floor pivot about one and a half metres in front of the athlete, and weight plates loaded on the free end. The athlete holds the thick free end of the bar with both hands cupped around it, against the middle of the upper chest just below the chin.",
+    "start_pose": "Standing fully upright facing the floor anchor. Feet flat, shoulder-width apart, toes turned slightly out. Hips and knees straight. Both hands hold the end of the bar against the upper chest with the elbows bent and pointing down, close to the ribs. The whole body leans very slightly forward into the bar. Chest lifted, head level.",
+    "end_pose": "Bottom of a deep squat. Hips lowered until the hip crease is level with or slightly below the top of the knee, thighs parallel to the floor or just below. Knees bent and pushed forward over the toes, in line with the feet. Heels flat on the floor. Torso upright, leaning forward no more than about 20 degrees, with the back flat in one straight line from hips to head. The end of the bar is still against the upper chest, with the elbows pointing down between the knees.",
+    "motion": "The athlete bends the hips and knees together and sits straight down between the feet over two seconds until the thighs are parallel to the floor, pauses briefly, then stands back up. The bar stays against the chest, the torso stays upright and the heels stay down.",
+    "avoid": "rounded back, heels lifting, knees caving inward, bar drifting away from the chest, torso folding far forward, bar held across the back",
+    "mid_pose": "Halfway down: hips and knees bent about 45 degrees, thighs angled halfway between vertical and horizontal, torso upright with a flat back, heels flat, bar against the upper chest.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The end of the bar is held at the upper chest"
+      ],
+      "mid": [
+        "The knees and hips are both partly bent, clearly between standing and a full squat",
+        "The back is flat and straight from hips to head, not rounded",
+        "Both heels are flat on the floor"
+      ],
+      "end": [
+        "The thighs are parallel to the floor or lower (hip crease at or below knee height)",
+        "The torso is upright, not folded forward",
+        "Both heels are flat on the floor",
+        "The knees point the same direction as the toes and are not caved inward"
+      ],
+      "always": [
+        "One end of the barbell is anchored on the floor in front of the athlete",
+        "The free end of the bar is level with the upper chest and touching or within a few centimetres of it, not at waist height and not overhead",
+        "Both hands are cupped around the free end of the bar itself",
+        "The back is flat and straight from hips to head, not rounded"
+      ]
+    }
+  },
+  "EX0093": {
+    "camera": "three_quarter",
+    "equipment": "A lat pulldown cable machine with a padded seat, padded thigh rollers that rest on top of the thighs just above the knees and a high pulley directly overhead. A long straight or slightly angled bar hangs from the cable. The athlete grips it overhand, palms facing away from the face, hands about one and a half times shoulder-width apart.",
+    "start_pose": "Seated on the machine facing the weight stack, with the thighs held down under the thigh pads and both feet flat on the floor. Both arms reach straight up overhead holding the bar with a wide overhand grip. Torso upright or leaning back about 10 degrees, chest lifted, back flat. Shoulders slightly raised by the stretch but the buttocks stay on the seat. Head level.",
+    "end_pose": "The bar pulled down in front of the face to touch or almost touch the upper chest just below the collarbones. Elbows bent and pointing down toward the floor, slightly behind the line of the torso. Shoulder blades pulled down and together, shoulders away from the ears. Torso leaning back only about 10 to 15 degrees, chest lifted toward the bar. Thighs under the pads, feet flat. Head level, with the bar in front of the chin.",
+    "motion": "The athlete pulls the bar straight down in front of the face to the upper chest by driving the elbows down toward the ribs, pauses, then lets the bar rise under control over two seconds until the arms are straight. The torso stays at the same slight backward lean and does not rock.",
+    "avoid": "bar pulled behind the neck, torso leaning far back, rocking or swinging, shrugged shoulders at the bottom, underhand grip, narrow grip, buttocks lifting off the seat, bar pulled down to the stomach",
+    "mid_pose": "Bar halfway down at about forehead height in front of the face: elbows bent about 90 degrees and pointing out to the sides and down, torso leaning back slightly.",
+    "checks": {
+      "start": [
+        "Every visible arm is straight, reaching up overhead to the bar",
+        "The bar is above the top of the head, not at face or chest height"
+      ],
+      "mid": [
+        "The elbows are bent about 90 degrees",
+        "The bar is in front of the face, level with the forehead to chin, not behind the head"
+      ],
+      "end": [
+        "The bar is level with the upper chest just below the collarbones and touching or within a few centimetres of it, not at the stomach",
+        "The bar is in front of the head, not behind the neck",
+        "The elbows are bent and point down toward the floor",
+        "The torso leans back only slightly, not more than about 20 degrees"
+      ],
+      "always": [
+        "The athlete is seated with the thigh pads resting on top of the thighs",
+        "Every visible hand grips the bar itself with an overhand grip, hands wider than shoulder-width",
+        "A cable runs from the bar up to a pulley overhead"
+      ]
+    }
+  },
+  "EX0026": {
+    "_notes": "The athlete stands beside the box and steps up sideways. The right leg is the working leg and stays on the box for the whole clip. The clip starts at the bottom (left foot on the floor) and ends standing on top of the box.",
+    "camera": "front",
+    "equipment": "A sturdy flat-topped box or step about 30 centimetres high, at the athlete's right side. The top of the box is level with the middle of the shin of the leg standing on the floor, below knee height. One dumbbell in each hand, held with arms straight down at the sides, palms facing the thighs.",
+    "start_pose": "Standing side-on to the box with the box at the athlete's right. The whole right foot is flat on top of the box, with the right knee bent about 70 to 90 degrees and pointing the same direction as the right toes. The left foot is on the floor beside the box, left leg straight. Torso upright with a very slight forward lean, shoulders and hips level and facing the camera. Arms straight down at the sides holding the dumbbells. Head level.",
+    "end_pose": "Standing tall on top of the box on the right leg, with the right hip and knee fully straight. The left leg is straight and hangs beside the box with the left foot in the air, level with or just below the top of the box, not resting on it. Hips and shoulders level. Torso upright. Arms straight down at the sides holding the dumbbells.",
+    "motion": "The athlete pushes through the right heel and straightens the right leg to rise up onto the box, without pushing off the left foot, then lowers under control over two seconds until the left foot lightly touches the floor. The right foot stays on the box the whole time and the right knee stays in line with the right toes.",
+    "avoid": "right knee caving inward, pushing off the floor foot, hips tilting or dropping to one side, torso leaning sideways, heel of the working foot hanging off the box, stepping up forward instead of sideways",
+    "mid_pose": "Halfway up: right knee bent about 45 degrees, left foot off the floor and hanging beside the box, hips level, torso upright.",
+    "checks": {
+      "start": [
+        "The right foot is flat on top of the box and the left foot is on the floor",
+        "The right knee is clearly bent",
+        "The box is at the athlete's side, not in front, and its top is below the knee of the leg standing on the floor"
+      ],
+      "mid": [
+        "The left foot is off the floor",
+        "The right knee is partly bent",
+        "The right knee is in line with the right foot and not caved inward"
+      ],
+      "end": [
+        "The athlete is standing on the box with the right leg straight",
+        "The left foot is in the air beside the box, not resting on it",
+        "The hips and shoulders are level, not tilted to one side"
+      ],
+      "always": [
+        "The right foot is flat on top of the box",
+        "Every visible hand grips a dumbbell handle with the arm hanging straight, so the dumbbell is beside the hip or thigh, not at the shoulder or chest",
+        "The torso is upright, not leaning to one side"
+      ]
+    }
+  },
+  "REHAB_NEW_021": {
+    "_notes": "Shown on a 45-degree incline sled leg press, the most common type. The clip starts with the legs extended and ends at the bottom with the knees bent about 90 degrees, a conservative depth suitable for rehab.",
+    "camera": "three_quarter",
+    "equipment": "A 45-degree incline sled leg press machine. The athlete sits in the low reclined padded seat with the back and head against the back pad. A large flat foot platform is above and in front of the athlete on angled rails. Handles are beside the seat at hip level.",
+    "start_pose": "Seated in the leg press with the whole back, the buttocks and the head pressed against the pads. Both feet flat on the middle of the platform, hip-width to shoulder-width apart, toes turned slightly out. Legs extended with the knees almost straight but still slightly bent, not locked. Both hands grip the handles beside the seat.",
+    "end_pose": "The platform lowered toward the athlete so the knees are bent about 90 degrees and the thighs are close to the torso. Knees in line with the toes, the same width apart as the feet. Both feet completely flat on the platform with the heels in contact. The buttocks and lower back remain pressed against the seat pad, with the pelvis not rolling up off the pad. Head on the pad, hands on the handles.",
+    "motion": "The athlete bends the knees and lowers the platform under control over two seconds until the knees are bent about 90 degrees, then pushes through the whole foot to straighten the legs, stopping just short of locking the knees. The back and hips stay against the pads.",
+    "avoid": "knees locked fully straight, knees caving inward, heels lifting off the platform, buttocks or lower back lifting off the seat, hands pushing on the knees, feet at the very bottom edge of the platform",
+    "mid_pose": "Platform halfway down: knees bent about 45 degrees, feet flat on the platform, back and buttocks against the pads.",
+    "checks": {
+      "start": [
+        "The legs are extended with the knees almost straight",
+        "Both feet are flat on the platform"
+      ],
+      "mid": [
+        "The knees are partly bent, clearly between straight and 90 degrees",
+        "Both feet are flat on the platform with the heels in contact"
+      ],
+      "end": [
+        "The knees are bent about 90 degrees",
+        "The knees point the same direction as the toes and are not caved inward",
+        "Both heels are in contact with the platform",
+        "The buttocks are in contact with the seat pad"
+      ],
+      "always": [
+        "The athlete is seated in a leg press machine with the back against the back pad",
+        "Both feet are on the foot platform about hip-width to shoulder-width apart, in front of and above the hips, not on the floor",
+        "Every visible hand grips a side handle beside the hips, not the knees and not the platform"
+      ]
+    }
+  },
+  "EX0107": {
+    "_notes": "The right arm is the working arm. The athlete stands at the loaded end of the bar, perpendicular to it, in a staggered stance with the left foot forward and the left forearm braced on the left thigh. The right hand grips the thick sleeve of the bar overhand.",
+    "camera": "side",
+    "equipment": "A landmine: an Olympic barbell with one end anchored in a floor pivot and weight plates loaded on the free end. The athlete stands at the free end with the body at a right angle to the bar, so the bar points away to the athlete's right side. The right hand grips the thick end sleeve of the bar, outside the plates, with an overhand grip, palm facing back toward the athlete's feet.",
+    "start_pose": "Staggered hip-hinge stance with the left foot forward and the right foot back, both feet flat, both knees slightly bent. Hips pushed back, torso leaning forward until it is about 20 to 30 degrees above horizontal, back flat in one straight line from hips to head. The left forearm rests across the left thigh just above the knee for support. The right arm hangs straight down holding the end of the bar, with the plates just off the floor and the right shoulder reaching slightly down toward the bar. Head in line with the spine.",
+    "end_pose": "The same staggered hinge position with the torso at the same angle. The right elbow is bent and pulled up and back so it is above the level of the back, flared about 45 to 60 degrees out from the torso. The right hand and the end of the bar are beside the lower ribs. The right shoulder blade is pulled back toward the spine. The shoulders stay nearly level with only a very small rotation of the chest. Left forearm still on the left thigh. Back flat.",
+    "motion": "The athlete pulls the end of the bar up toward the right lower ribs by driving the right elbow up and back, pauses, then lowers it under control until the right arm is straight and the shoulder blade stretches forward. The torso stays at the same forward lean and the legs do not move.",
+    "avoid": "rounded back, torso rising upright, large twisting of the torso, shrugged shoulder, underhand or neutral grip, both hands on the bar, jerking the weight with the legs",
+    "mid_pose": "Halfway up: right elbow bent about 60 to 90 degrees, end of the bar midway between the hanging position and the ribs, torso at the same forward lean, left forearm on the left thigh.",
+    "checks": {
+      "start": [
+        "The right arm is straight, hanging down below the right shoulder, with the end of the bar level with the shins or knees, not at the ribs",
+        "The plates are off the floor",
+        "The torso leans far forward, closer to horizontal than to vertical"
+      ],
+      "mid": [
+        "The right elbow is partly bent and the end of the bar is between knee height and the ribs",
+        "The torso still leans far forward, not standing up"
+      ],
+      "end": [
+        "The right hand and the end of the bar are level with and beside the right lower ribs, not at the shoulder or chest",
+        "The right elbow is bent and points up above the level of the back",
+        "The torso still leans far forward, not standing up"
+      ],
+      "always": [
+        "Only the right hand grips the thick end sleeve of the bar itself, outside the plates, and the far end of the bar is on the floor",
+        "The right hand grips overhand, with the knuckles facing forward or outward and not the palm facing up",
+        "The feet are staggered with the left foot forward",
+        "The back is flat and straight from hips to head, not rounded",
+        "The left forearm or hand rests on the left thigh and is not on the bar"
+      ]
+    }
+  },
+  "EX0043": {
+    "_notes": "Standard version: the athlete lowers as far as possible under control, then catches the floor with the hands and uses a light push to help return. The clip ends at the bottom with the hands on the floor.",
+    "camera": "side",
+    "equipment": "A thick soft pad under both knees. Both ankles are anchored from behind, held down at the lower calves just above the heels by a padded bar, a strap or a partner's hands, so the feet cannot lift. No weights.",
+    "start_pose": "Tall kneeling on the pad with the body vertical. Knees bent 90 degrees and hip-width apart, shins flat along the floor, ankles held down by the anchor. The body forms one straight vertical line from the knees through the hips and shoulders to the head, with the hips fully straight and not bent. Arms bent with the hands held in front of the chest, palms facing forward, ready to catch. Head in line with the spine.",
+    "end_pose": "The body lowered forward until the chest is just above the floor. The body is still one straight line from the knees through the hips to the head, now nearly horizontal, with the hips straight and not bent. Both hands are flat on the floor under the shoulders with the elbows bent, as in the bottom of a push-up, catching the body. The knees are on the pad and the ankles are still held down by the anchor.",
+    "motion": "Keeping the body rigid from knees to head, the athlete leans forward from the knees only and lowers as slowly as possible over three to five seconds, resisting with the backs of the thighs. When the body can no longer be held, the hands catch the floor softly. The athlete then pushes lightly off the hands and pulls back up to tall kneeling, still in one straight line.",
+    "avoid": "bending at the hips with the buttocks pushed back, arched lower back, dropping quickly and crashing onto the hands, ankles lifting out of the anchor, head dropping forward, knees directly on a hard floor",
+    "mid_pose": "Leaning forward about 45 degrees from vertical: body in one straight line from knees to head, hips straight, hands in front of the chest and not yet touching the floor, ankles held down.",
+    "checks": {
+      "start": [
+        "The athlete is kneeling upright with the torso and thighs vertical",
+        "The hands are off the floor"
+      ],
+      "mid": [
+        "The body leans forward at roughly 45 degrees",
+        "The knees, hips and shoulders form one straight line with no bend at the hips",
+        "The hands are off the floor"
+      ],
+      "end": [
+        "The chest is close to the floor with the torso nearly horizontal",
+        "The hands are flat on the floor near the shoulders",
+        "The knees, hips and shoulders form one straight line with no bend at the hips"
+      ],
+      "always": [
+        "The athlete is kneeling with both knees resting on a pad, not on the bare floor",
+        "The anchor, strap or partner's hands press on the back of the lower legs just above the heels, not on the knees or thighs",
+        "The hips are not bent and the buttocks are not pushed back"
+      ]
+    }
+  },
+  "EX0023": {
+    "_notes": "The right leg is the working front leg. The left foot is elevated on the bench behind.",
+    "camera": "side",
+    "equipment": "A flat weight bench about 45 centimetres high placed behind the athlete. The top of the bench is about level with the athlete's knees when standing. One dumbbell in each hand, held with arms straight down at the sides, palms facing the thighs.",
+    "start_pose": "Standing in a split stance about 60 to 80 centimetres in front of the bench. The front (right) foot is flat on the floor with the right leg almost straight. The rear (left) leg reaches back with the top of the left foot resting on the bench, left knee slightly bent. Torso upright with a slight forward lean, back flat, hips facing straight ahead. Arms straight down at the sides holding the dumbbells. Head level.",
+    "end_pose": "Bottom of the split squat. The front (right) knee is bent about 90 degrees with the right thigh parallel to the floor, the right knee above the front of the right foot and the right heel flat. The rear (left) knee is bent and lowered to hover about five to ten centimetres above the floor, below the hip, with the top of the left foot still on the bench. Torso leaning forward about 10 to 20 degrees with the back flat in one straight line from hips to head. Arms straight down holding the dumbbells beside the hips.",
+    "motion": "The athlete bends the front knee and lowers straight down over two seconds until the front thigh is parallel to the floor, holds the bottom position motionless for two seconds, then pushes through the front heel to rise back to the start. The rear foot stays on the bench and the torso angle stays the same.",
+    "avoid": "front knee caving inward, front heel lifting, rounded back, torso folding far forward, rear knee resting on the floor, rear foot on the floor instead of the bench, front foot too close to the bench",
+    "mid_pose": "Halfway down: front knee bent about 45 degrees, rear knee dropping toward the floor, rear foot on the bench, torso upright with a slight forward lean, dumbbells at the sides.",
+    "checks": {
+      "start": [
+        "The front leg is straight or nearly straight",
+        "The rear foot is resting on the bench behind the athlete"
+      ],
+      "mid": [
+        "The front knee is partly bent, clearly between straight and 90 degrees",
+        "The front heel is flat on the floor",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The front thigh is about parallel to the floor",
+        "The rear knee is close to the floor but not resting on it",
+        "The front heel is flat on the floor",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "always": [
+        "The top of the rear foot rests on the bench behind the athlete, at about knee height of the standing leg, not on the floor",
+        "Every visible hand grips a dumbbell handle with the arm hanging straight, so the dumbbell is beside the hip or thigh, not at the shoulder or chest",
+        "The front foot is flat on the floor"
+      ]
+    }
+  },
+  "EX0133": {
+    "_notes": "The right leg is the working front leg and the left leg steps back.",
+    "camera": "side",
+    "equipment": "One dumbbell in each hand, held with arms straight down at the sides, palms facing the thighs. No other equipment.",
+    "start_pose": "Standing fully upright with both feet side by side, hip-width apart, flat on the floor. Hips and knees straight. Arms straight down at the sides holding the dumbbells. Torso vertical, chest lifted, shoulders back and down, head level.",
+    "end_pose": "Bottom of a reverse lunge. The left leg has stepped straight back. The front (right) foot is flat on the floor with the right knee bent 90 degrees directly above the ankle and the right shin vertical. The back (left) knee is bent 90 degrees and hovers about three centimetres above the floor, directly under the hip, with the left foot on its toes. Torso upright and vertical, back flat. Arms straight down holding the dumbbells beside the hips.",
+    "motion": "The athlete steps the left leg straight back and lowers over two seconds until the left knee hovers just above the floor, holds this bottom position motionless for two seconds, then pushes through the right heel to step back up to standing with feet together. The torso stays upright and the right shin stays vertical.",
+    "avoid": "front knee collapsing inward, front heel lifting, torso leaning far forward, back knee resting on the floor, stepping forward instead of backward, dumbbells swinging",
+    "mid_pose": "Left leg stepped back and halfway down: both knees bent about 45 degrees, torso upright, right heel flat, dumbbells at the sides.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with both feet side by side",
+        "The hips and knees are straight"
+      ],
+      "mid": [
+        "The left foot is behind the body and both knees are partly bent",
+        "The torso is upright"
+      ],
+      "end": [
+        "The front knee is bent about 90 degrees with the front shin vertical",
+        "The back knee is hovering just above the floor, not resting on it",
+        "The front heel is flat on the floor",
+        "The torso is upright and vertical"
+      ],
+      "always": [
+        "Every visible hand grips a dumbbell handle with the arm hanging straight, so the dumbbell is beside the hip or thigh, not at the shoulder or chest",
+        "No barbell is present",
+        "The torso is upright, not folded forward"
+      ]
+    }
+  },
+  "EX0069": {
+    "camera": "side",
+    "equipment": "No equipment. Bodyweight only, on a flat floor or exercise mat. Hands and feet are both on the floor.",
+    "start_pose": "An inverted V shape. Both hands flat on the floor slightly wider than shoulder-width, fingers pointing forward, arms fully straight. Both feet on the floor on the toes, hip-width apart, about one metre behind the hands. Hips lifted high so they are the highest point of the body, bent about 90 degrees. Legs straight or very nearly straight. The arms, head and torso form one straight line from the hands to the hips. Head between the upper arms, eyes looking back toward the feet.",
+    "end_pose": "The same inverted V with the hips still high. Elbows bent about 90 degrees and pointing back and out about 45 degrees from the torso, not flared straight out to the sides. The top of the head is lowered to hover two to three centimetres above the floor, at a point in front of the hands, so that the head and the two hands form a triangle. Forearms close to vertical. Legs straight, toes on the floor. Back flat from hips to head.",
+    "motion": "Keeping the hips high, the athlete bends the elbows and lowers the top of the head forward and down toward the floor in front of the hands over two seconds, then presses back up until the arms are straight. The hips stay high and the legs stay straight, so the movement looks like an overhead press turned upside down.",
+    "avoid": "hips dropping into a flat push-up position, elbows flared straight out to the sides, head resting on the floor, rounded back, deeply bent knees, head landing between the hands instead of in front of them",
+    "mid_pose": "Halfway down: elbows bent about 45 degrees, head midway between the start height and the floor, hips still the highest point of the body, legs straight.",
+    "checks": {
+      "start": [
+        "Every visible arm is straight",
+        "The body forms an inverted V with the hips as the highest point"
+      ],
+      "mid": [
+        "The elbows are partly bent",
+        "The hips are the highest point of the body"
+      ],
+      "end": [
+        "The elbows are bent about 90 degrees",
+        "The top of the head is close to the floor but not resting on it",
+        "The head is in front of the hands, not between them",
+        "The hips are the highest point of the body"
+      ],
+      "always": [
+        "Both hands are flat on the floor and both feet are on the floor",
+        "The hips are clearly higher than the shoulders",
+        "The legs are straight or nearly straight",
+        "No equipment is present"
+      ]
+    }
+  },
+  "EX0018": {
+    "_notes": "The right leg is the standing, working leg. The left leg is held straight out in front. Arms reach forward as a counterbalance.",
+    "camera": "side",
+    "equipment": "No equipment. Bodyweight only, on a flat floor.",
+    "start_pose": "Standing fully upright on the right leg only, right foot flat on the floor, right hip and knee straight. The left leg is straight and lifted forward so the left foot is about 20 to 30 centimetres off the floor in front of the body. Both arms reach straight forward at shoulder height, palms facing down. Torso vertical, head level.",
+    "end_pose": "Bottom of a deep single-leg squat on the right leg. The right knee is fully bent with the hip crease clearly below the top of the knee and the back of the right thigh close to the right calf. The right foot is completely flat with the heel on the floor, and the right knee is forward over the toes and in line with the foot. The left leg is straight and held out in front, about horizontal, with the left heel off the floor. Torso leaning forward about 30 to 45 degrees, kept as straight as possible from hips to head. Both arms reach straight forward at shoulder height.",
+    "motion": "The athlete bends the right hip and knee and lowers straight down over two to three seconds into a deep squat while the left leg rises to stay clear of the floor and the arms reach forward for balance. After a brief pause the athlete drives through the whole right foot to stand back up. The right heel stays down and the left foot never touches the floor.",
+    "avoid": "right heel lifting, right knee caving inward, left foot or heel touching the floor, left knee bent, falling or sitting on the floor, hands on the floor or holding a support, severely rounded back",
+    "mid_pose": "Halfway down: right knee bent about 90 degrees with the right thigh parallel to the floor, right heel flat, left leg straight out in front and off the floor, arms forward, torso leaning forward slightly.",
+    "checks": {
+      "start": [
+        "The athlete is standing upright on one leg with the standing leg straight",
+        "The other leg is lifted in front of the body, off the floor"
+      ],
+      "mid": [
+        "The standing knee is bent about 90 degrees with the thigh about parallel to the floor",
+        "The standing heel is flat on the floor",
+        "The free leg is off the floor in front of the body"
+      ],
+      "end": [
+        "The hip crease of the standing leg is below the top of the knee",
+        "The standing heel is flat on the floor",
+        "The free leg is straight and extended in front of the body, not touching the floor",
+        "The standing knee is forward over the toes of the standing foot"
+      ],
+      "always": [
+        "Only one foot is in contact with the floor",
+        "The free leg is in front of the body, not behind it",
+        "The arms are reaching forward and the hands are not holding any support"
+      ]
+    }
+  },
+  "EX0119": {
+    "_notes": "The right arm is the rowing arm in this clip and is the arm nearest the camera. The camera is three-quarter, from the front on the athlete's right, so the rowing arm, the line of the hips and the width between the feet are all visible. In practice the exercise alternates sides. No push-up is included between rows.",
+    "camera": "three_quarter",
+    "equipment": "Two hexagonal dumbbells resting on the floor, parallel to each other and pointing forward, shoulder-width apart. The athlete grips one handle in each hand, palms facing each other, and supports the body on them.",
+    "start_pose": "High plank position with each hand gripping a dumbbell that rests on the floor directly under the shoulder. Both arms straight and vertical, wrists straight. Feet on the toes, set wide apart, wider than shoulder-width. The body forms one straight line from the heels through the hips and shoulders to the head. Hips and shoulders level and square to the floor. Head in line with the spine, eyes looking at the floor.",
+    "end_pose": "The same plank position supported on the straight left arm and both feet. The right dumbbell is lifted off the floor and pulled up beside the right lower ribs, with the right elbow bent and pointing up toward the ceiling, close to the side of the torso and above the level of the back. The hips and shoulders are still level and square to the floor, without rotating open. The body is one straight line from heels to head. The left dumbbell is on the floor under the left shoulder.",
+    "motion": "Holding the plank rigid, the athlete shifts slightly onto the left arm and pulls the right dumbbell up to the right lower ribs by driving the elbow toward the ceiling, pauses, then lowers it under control back to the floor under the shoulder. The hips do not twist, lift or sag, and the feet stay wide.",
+    "avoid": "hips rotating open toward the ceiling, hips sagging, hips piked up, feet together, elbow flared out to the side, dumbbell pulled to the shoulder or chest, supporting wrist bent sideways, knees on the floor",
+    "mid_pose": "Right dumbbell lifted about 15 centimetres off the floor: right elbow bent about 60 degrees, left arm straight, hips level, body in a straight line.",
+    "checks": {
+      "start": [
+        "Both dumbbells rest on the floor directly below the shoulders, not lifted",
+        "Every visible arm is straight",
+        "The body forms one straight line from heels to head"
+      ],
+      "mid": [
+        "The right dumbbell is lifted off the floor, between the floor and the ribs, and the left dumbbell is on the floor",
+        "The elbow of the lifting arm is partly bent",
+        "The body forms one straight line from heels to head"
+      ],
+      "end": [
+        "The lifted dumbbell is level with and beside the right lower ribs, not at the shoulder or chest",
+        "The elbow of the rowing arm is bent and points up above the level of the back",
+        "The supporting arm is straight",
+        "The hips and shoulders are level and face the floor, not rotated open"
+      ],
+      "always": [
+        "The athlete is in a plank on the toes with the knees off the floor",
+        "Every visible hand grips the handle of a dumbbell itself, not the floor",
+        "The left dumbbell rests on the floor directly below the left shoulder with the left arm supporting the body",
+        "The hips are in line with the shoulders and ankles, not sagging and not piked",
+        "The feet are set wider than the hips"
+      ]
+    }
+  },
+  "EX0197": {
+    "_notes": "Bodyweight version performed lying face down on a flat bench or sturdy table of about hip height, not on a dedicated weighted reverse hyper machine. Both legs move together.",
+    "camera": "side",
+    "equipment": "A sturdy flat padded bench or table whose top is level with the hips of a standing person, about 90 centimetres high, high enough that the legs can hang down without the feet resting on the floor. The athlete lies face down on it with the hip crease at the end edge and holds the sides or the front of the bench with both hands. No weights.",
+    "start_pose": "Lying face down with the chest and stomach supported on the bench and the hip crease right at the end edge, so the legs hang off the end. Hips bent about 70 to 90 degrees with the legs hanging down toward the floor, legs straight and together, feet just above the floor. Both hands grip the bench beside or in front of the head. Back flat, head in line with the spine looking down.",
+    "end_pose": "Both legs lifted behind the body until they are in one straight horizontal line with the torso, so the body is straight from shoulders to heels. Legs straight and together, toes pointing back. Buttocks visibly tightened. The heels are level with the hips and not higher. The lower back is flat, not arched. Chest and stomach still flat on the bench, hands gripping the bench, head in line with the spine.",
+    "motion": "The athlete raises both straight legs together by extending the hips until the legs are level with the torso, pauses for one second, then lowers them under control over two seconds to the hanging position. The torso stays flat on the bench and the legs do not swing.",
+    "avoid": "over-arched lower back, legs lifted above the level of the torso, swinging the legs with momentum, bent knees, chest lifting off the bench, head thrown back, feet resting on the floor",
+    "mid_pose": "Legs halfway up: straight legs angled about 45 degrees below horizontal, torso flat on the bench, hands gripping the bench.",
+    "checks": {
+      "start": [
+        "The legs hang down off the end of the bench with the hips clearly bent",
+        "The feet are not resting on the floor"
+      ],
+      "mid": [
+        "The legs are raised partway, angled below the level of the torso",
+        "The legs are straight"
+      ],
+      "end": [
+        "The legs are in one straight horizontal line with the torso",
+        "The heels are not higher than the hips",
+        "The lower back is not over-arched",
+        "The legs are straight"
+      ],
+      "always": [
+        "The athlete is lying face down with the chest and stomach on a bench or table",
+        "The end edge of the bench is at the hip crease with the legs off the bench, not under the chest and not under the thighs",
+        "Every visible hand grips the bench itself",
+        "The head is in line with the spine, not thrown back"
+      ]
+    }
+  },
+  "EX0106": {
+    "camera": "side",
+    "equipment": "Two gymnastic rings hanging on straps from an overhead anchor, shoulder-width apart, with the rings hanging at about the waist height of a standing person, roughly one metre above the floor. The athlete grips one ring itself in each hand. The hands are on the rings and the heels are on the floor at the same time, so at the start the rings are one straight arm's length above the chest and at the end the rings are level with the lower ribs.",
+    "start_pose": "Leaning back underneath the rings, face up, with both arms fully straight and in line with the straps. The body is one straight rigid line from the heels through the hips and shoulders to the head, inclined about 20 degrees above the floor. Legs straight and together, heels on the floor with toes pointing up. Palms facing down toward the feet or turned slightly inward. Shoulders down away from the ears. Head in line with the spine.",
+    "end_pose": "Body pulled up so the rings are beside the lower ribs at the sides of the chest, with the hands touching or almost touching the torso. Palms facing each other. Elbows fully bent, tucked close to the ribs and pointing back behind the torso. Shoulder blades squeezed together, shoulders down away from the ears. The body is still one straight line from heels to head, now inclined about 40 degrees above the floor. Heels on the floor. Head in line with the spine.",
+    "motion": "The athlete pulls the chest up between the rings by driving the elbows back close to the ribs, letting the hands turn so the palms face each other, pauses, then lowers under control over two seconds until the arms are straight. The body stays rigid like a plank and pivots on the heels.",
+    "avoid": "hips sagging toward the floor, hips piked up, chin jutting forward, shrugged shoulders, elbows flared straight out to the sides, knees bent with feet flat, a fixed bar instead of rings",
+    "mid_pose": "Halfway up: elbows bent about 90 degrees and close to the sides, body in one straight line from heels to head and inclined about 30 degrees above the floor, heels on the floor.",
+    "checks": {
+      "start": [
+        "Every visible arm is fully straight and the rings are a full arm's length above the chest",
+        "The athlete is face up, leaning back below the rings",
+        "The body forms one straight line from heels to head"
+      ],
+      "mid": [
+        "The elbows are partly bent and the rings are above the chest, closer than arm's length but not at the ribs",
+        "The body forms one straight line from heels to head"
+      ],
+      "end": [
+        "The hands and rings are level with and beside the lower ribs, touching or close to the torso, not at the shoulders or neck",
+        "The elbows are bent and point back behind the torso, close to the sides",
+        "The body forms one straight line from heels to head"
+      ],
+      "always": [
+        "Every visible hand grips a gymnastic ring itself, which hangs from a strap, not a fixed bar",
+        "The heels are in contact with the floor with the legs straight",
+        "The hips are in line with the shoulders and ankles, not sagging and not piked",
+        "The shoulders are not shrugged up toward the ears"
+      ]
+    }
+  }
+}

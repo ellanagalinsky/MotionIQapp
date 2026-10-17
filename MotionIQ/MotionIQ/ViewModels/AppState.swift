@@ -23,6 +23,53 @@ class AppState {
     var hasCompletedOnboarding: Bool {
         didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: "hasCompletedOnboarding") }
     }
+    /// Using the app without an account. Everything works, nothing reaches Supabase.
+    var isGuest: Bool {
+        didSet { UserDefaults.standard.set(isGuest, forKey: "isGuest") }
+    }
+    /// Set when setup finishes so the first program is built as soon as the main screen appears.
+    var pendingProgramRequest: ProgramRequest?
+    /// Daily check-ins, oldest first. Cached locally; signed-in people also sync to Supabase.
+    /// Pounds or kilograms on screen. Loads are stored in pounds regardless.
+    var weightUnit: WeightUnit = .pounds {
+        didSet { UserDefaults.standard.set(weightUnit.rawValue, forKey: "weightUnit") }
+    }
+
+    func toggleWeightUnit() {
+        weightUnit = weightUnit.other
+    }
+
+    /// Flare-ups reported at the end of workouts. Active ones keep their
+    /// exercise, its primary muscles and the injury's contraindications out
+    /// of the next two weeks.
+    var flareUps: [FlareUp] = [] {
+        didSet { persistFlareUps() }
+    }
+
+    var activeFlareUps: [FlareUp] { flareUps.filter(\.isActive) }
+
+    /// The rules the active flare-ups impose on exercise choice.
+    var flareGuard: FlareGuard {
+        FlareGuard(flares: activeFlareUps, injuries: selectedInjuries, contraindications: contraindicationsByExercise)
+    }
+
+    /// Everything that must stay out of new workouts: pain-paused exercises
+    /// plus whatever the active flare-ups exclude.
+    var excludedExerciseIDs: Set<UUID> {
+        suppressedExerciseIDs.union(flareGuard.excludedIDs(in: allExercises))
+    }
+
+    var checkIns: [DailyCheckIn] = [] {
+        didSet { persistCheckIns() }
+    }
+    private var checkInSkippedOn: Date? {
+        didSet { UserDefaults.standard.set(checkInSkippedOn, forKey: "checkInSkippedOn") }
+    }
+
+    /// The id Supabase rows belong to. Nil for guests, so nothing is written for them.
+    var cloudUserID: String? {
+        isGuest ? nil : currentUser?.id.uuidString
+    }
     var currentUser: User? {
         didSet {
             persistUser()
@@ -30,7 +77,11 @@ class AppState {
         }
     }
     var selectedTab: AppTab = .home
-    let allInjuries: [Injury] = InjuryDataLoader.load()
+    /// Full-screen flows (active workout) own the bottom edge and hide the custom tab bar.
+    var isTabBarHidden = false
+    /// Legacy catalog property. Supabase is now the source of truth for
+    /// injuries — kept empty so any straggler caller stays in bounds.
+    let allInjuries: [Injury] = []
 
     // MARK: - Exercise Data (Supabase-backed)
 
@@ -43,6 +94,33 @@ class AppState {
     /// Modification rules mapping contraindicated exercises to safer alternatives.
     /// Populated from Supabase or local configuration.
     private(set) var exerciseModifications: [ExerciseModification] = []
+
+    /// Raw `SupabaseModification` rows kept alongside the app-model
+    /// `exerciseModifications`. The classifier and prehab/progression
+    /// services use the raw shape (mod_id, side, load_change, etc.)
+    /// that the app-model conversion drops.
+    private(set) var rawModifications: [SupabaseModification] = []
+
+    /// 255-row clinical injury catalog from Supabase. Used to enrich
+    /// body-map taps with `load_tolerance`, `restricted_movements`,
+    /// and `clinical_notes` rather than guessing.
+    private(set) var injuryCatalog: [SupabaseInjury] = []
+
+    /// 500-row exercise progression ladder. Maps base exercises to
+    /// harder ("progression") or easier ("regression") variants. Used
+    /// by the generator to dial difficulty up/down based on injury
+    /// severity or user feedback.
+    private(set) var progressionCatalog: [SupabaseProgression] = []
+
+    /// Prehab / activation exercise catalog. The generator inserts 2–3
+    /// of these as Block A at the start of every session, matched to
+    /// the user's injuries via `linked_injury_ids`.
+    private(set) var prehabCatalog: [SupabasePrehabExercise] = []
+
+    /// Diagnosis-specific therapeutic exercises from the dedicated
+    /// `rehab_exercises` table. Separate from the strength/prehab catalog.
+    /// Only loaded when the user has active injuries.
+    private(set) var rehabCatalog: [SupabaseRehabExercise] = []
 
     /// Clinical contraindication mapping from Supabase.
     /// Maps each BodyPart to the set of MuscleGroups that are clinically
@@ -74,8 +152,54 @@ class AppState {
         didSet {
             updateFilteredExercises()
             persistInjuries()
+            syncInjuriesToSupabase(old: oldInjuriesSnapshot, new: selectedInjuries)
+            oldInjuriesSnapshot = selectedInjuries
+            // Refresh the rehab catalog whenever injuries change so new
+            // injury regions are covered. Only re-fetches if the set of
+            // active regions actually changed (avoids redundant network calls).
+            let newRegions = Set(ExerciseFilterService.injuredRegionKeys(from: selectedInjuries.filter(\.isActive)))
+            let loadedRegions = Set(rehabCatalog.map(\.bodyRegion))
+            let hasNewRegion = !newRegions.isEmpty && !newRegions.isSubset(of: loadedRegions)
+            if hasNewRegion {
+                Task { [weak self] in
+                    guard let self else { return }
+                    if let updated = try? await SupabaseService.fetchRehabExercises(
+                        bodyRegions: Array(newRegions)
+                    ) {
+                        await MainActor.run { self.rehabCatalog = updated }
+                    }
+                }
+            }
         }
     }
+
+    // Shadow copy used to diff old vs new in the didSet — avoids comparing
+    // against the already-mutated array which would always show no removals.
+    private var oldInjuriesSnapshot: [Injury] = []
+
+    // MARK: - Floating Injury Panel (app-root overlay)
+
+    /// When non-nil, the floating injury panel is shown overlaid at the
+    /// MainTabView root — it can be dragged anywhere on the app screen,
+    /// not just within the body map tab.
+    var injuryPanelBodyPart: BodyPart? = nil
+
+    /// Side hint captured when the user taps a region (e.g. Right Pec).
+    /// Threaded into the saved Injury so the persistent marker can land
+    /// on the correct side for body parts that collapse left/right into
+    /// a single `BodyPart` (notably `.chest`).
+    var injuryPanelBodySide: BodySide? = nil
+
+    /// Absolute screen position of the floating injury panel (its top-left
+    /// corner). Updated directly by the panel's drag gesture; the panel is
+    /// rendered using .position(), which guarantees free movement across
+    /// the full app window regardless of internal layout.
+    var injuryPanelPosition: CGPoint = CGPoint(x: 80, y: 80)
+
+    /// Catalog ID pre-selected by InjuryTypePickerSheet based on the chosen
+    /// injury type + body region. Consumed and cleared by InjuryDetailSheet
+    /// on appear so it can pre-fill the matching injury profile.
+    var pendingInjuryCatalogId: String? = nil
 
     /// The active training goal — drives workout generation style.
     /// When injuries are present and no goal is explicitly set, defaults to .rehab.
@@ -88,6 +212,73 @@ class AppState {
 
     /// User's saved programs. Managed via ProgramViewModel.
     var programs: [Program] = []
+
+    /// Backing storage for `strengthProfile` — lives outside @Observable's
+    /// macro transformation so it can be lazily set up on first access.
+    @ObservationIgnored
+    private var _strengthProfile: UserStrengthProfileService?
+
+    /// Per-user strength memory across programs. Drives the workout
+    /// view's progression-trend arrows and the ProgressiveOverloadService.
+    var strengthProfile: UserStrengthProfileService {
+        if let existing = _strengthProfile { return existing }
+        let id = currentUser?.id.uuidString ?? "anonymous"
+        let service = UserStrengthProfileService(userID: id)
+        _strengthProfile = service
+        return service
+    }
+
+    /// Adds a newly-generated program and activates it if there's room
+    /// under the active-program cap. Single source of truth for program
+    /// insertion — used by both HomeView and ProgramsListView so the
+    /// two screens never disagree on what's active.
+    func addProgram(_ program: Program) {
+        let activeCount = programs.filter(\.isActive).count
+        var newProgram = program
+        newProgram.isActive = activeCount < ProgramViewModel.maxActivePrograms
+        programs.insert(newProgram, at: 0)
+
+        guard let userID = cloudUserID else { return }
+        let programToSave = newProgram
+        Task {
+            do {
+                try await SupabaseService.saveUserProgram(programToSave, userID: userID)
+            } catch {
+                print("[AppState] Failed to persist program to Supabase: \(error)")
+            }
+        }
+    }
+
+    /// Scans every workout in every program and removes exercises that
+    /// don't belong to the workout's split focus. Heals programs built
+    /// before the split-aware filter was enforced — without this, users
+    /// who created a program before the fix continue to see leaked
+    /// upper-body exercises in Lower Body sessions until they manually
+    /// regenerate.
+    ///
+    /// Safe to call repeatedly — idempotent. Programs whose workouts are
+    /// already clean are untouched.
+    func repairStaleSplitWorkouts() {
+        var didMutate = false
+        for pIdx in programs.indices {
+            for wIdx in programs[pIdx].workouts.indices {
+                let workout = programs[pIdx].workouts[wIdx]
+                let focus = SplitFocus.fromWorkoutName(workout.name)
+                guard focus != .general else { continue }
+
+                let cleaned = workout.exercises.filter { we in
+                    WorkoutGenerator.matchesSplitFocus(we.exercise, focus: focus)
+                }
+                if cleaned.count != workout.exercises.count {
+                    programs[pIdx].workouts[wIdx].exercises = cleaned
+                    didMutate = true
+                }
+            }
+        }
+        if didMutate {
+            print("[AppState] Repaired stale split workouts in user's programs")
+        }
+    }
 
     /// User-saved/favorited workouts (independent of programs).
     var savedWorkouts: [Workout] = [] {
@@ -106,13 +297,18 @@ class AppState {
     init() {
         // One-time reset so the user sees the redesigned onboarding flow.
         // Uses a versioned key — bump the suffix to force another reset.
-        let redesignKey = "hasSeenRedesign_v4"
+        let redesignKey = "hasSeenRedesign_v5"
         if !UserDefaults.standard.bool(forKey: redesignKey) {
             UserDefaults.standard.set(true, forKey: redesignKey)
             UserDefaults.standard.set(false, forKey: "hasCompletedOnboarding")
         }
 
         self.hasCompletedOnboarding = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+        self.isGuest = UserDefaults.standard.bool(forKey: "isGuest")
+        self.checkIns = Self.loadCheckIns()
+        self.flareUps = Self.loadFlareUps()
+        self.weightUnit = WeightUnit(rawValue: UserDefaults.standard.string(forKey: "weightUnit") ?? "") ?? .pounds
+        self.checkInSkippedOn = UserDefaults.standard.object(forKey: "checkInSkippedOn") as? Date
         self.currentUser = Self.loadUser()
         self.savedWorkouts = Self.loadSavedWorkouts()
         self.savedExercises = Self.loadSavedExercises()
@@ -125,27 +321,123 @@ class AppState {
         }
     }
 
+    // MARK: - Load Programs from Supabase
+
+    /// Fetches the user's programs from Supabase and replaces the in-memory
+    /// array. Safe to call on every launch — always reflects the server state.
+    func loadPrograms() async {
+        guard let userID = cloudUserID else { return }
+        do {
+            let fetched = try await SupabaseService.fetchUserPrograms(userID: userID)
+            programs = fetched
+            repairStaleSplitWorkouts()
+            print("[AppState] Loaded \(fetched.count) program(s) from Supabase")
+        } catch {
+            print("[AppState] Could not load programs from Supabase: \(error)")
+        }
+    }
+
     // MARK: - Load Exercises from Supabase
 
-    /// Fetches all exercises and contraindications from Supabase. Call on app launch.
-    /// Falls back to bundled JSON if Supabase fails.
+    /// Fetches exercises, contraindications, and modifications from
+    /// Supabase. Supabase is the sole source of truth — there is no
+    /// bundled-JSON fallback. Each table is fetched independently so a
+    /// partial Supabase outage (e.g. a single bad row in contraindications)
+    /// doesn't zero out the exercise list. Transient connectivity failures
+    /// auto-retry with a short backoff.
     func loadExercises() async {
         isLoadingExercises = true
         exerciseLoadError = nil
+        defer { isLoadingExercises = false }
 
-        do {
-            async let exercisesFetch = SupabaseService.fetchExercises()
-            async let contrasFetch = SupabaseService.fetchContraindications()
-            async let modsFetch = SupabaseService.fetchModifications()
+        // Last good catalog first: the app is usable at once, and offline
+        let cached = ExerciseCache.load() ?? []
+        if allExercises.isEmpty, !cached.isEmpty {
+            allExercises = cached
+            isLoadingExercises = false
+            print("AppState: showing \(cached.count) cached exercises while refreshing")
+        }
 
-            let exercises = try await exercisesFetch
-            let contras = try await contrasFetch
-            let mods = try await modsFetch
+        // Single-shot connectivity probe up front. Hits the same Supabase
+        // endpoint as the real fetch but on a fresh URLSession with a 6-second
+        // timeout. The result lands in the Xcode console as `[Probe] ...`
+        // — useful when the simulator says "offline mode" so we can tell
+        // at a glance whether DNS, TLS, auth, or the request itself failed.
+        let probe = await SupabaseService.probeConnectivity()
+        print("[AppState] Probe result before load: succeeded=\(probe.succeeded), detail=\(probe.detail)")
 
+        // Fire all three primary fetches concurrently so total wait is
+        // bounded by the slowest fetch, not the sum. Each fetch handles
+        // its own errors so a contras/mods failure can't zero out exercises.
+        // Hard time bound: ~16 s for exercises (2 attempts × 8 s timeout),
+        // ~8 s each for contras/mods (1 attempt). Running concurrently
+        // means the whole load returns in ≤ 16 s worst case.
+        async let exercisesAttempt: Result<[Exercise], Error> = Self.attempt(
+            maxAttempts: 2
+        ) { try await SupabaseService.fetchExercises() }
+
+        async let contrasAttempt: Result<[ContraindicationRow], Error> = Self.attempt(
+            maxAttempts: 1
+        ) { try await SupabaseService.fetchContraindications() }
+
+        async let modsAttempt: Result<[SupabaseModification], Error> = Self.attempt(
+            maxAttempts: 1
+        ) { try await SupabaseService.fetchModifications() }
+
+        async let injuriesAttempt: Result<[SupabaseInjury], Error> = Self.attempt(
+            maxAttempts: 1
+        ) { try await SupabaseService.fetchInjuries() }
+
+        async let progressionsAttempt: Result<[SupabaseProgression], Error> = Self.attempt(
+            maxAttempts: 1
+        ) { try await SupabaseService.fetchProgressions() }
+
+        async let prehabAttempt: Result<[SupabasePrehabExercise], Error> = Self.attempt(
+            maxAttempts: 1
+        ) { try await SupabaseService.fetchPrehabExercises() }
+
+        // Rehab catalog — only fetch regions the user actually has injuries in.
+        // Avoids loading all 28+ rehab exercises when a user has no injuries.
+        let activeRegions = Array(
+            ExerciseFilterService.injuredRegionKeys(from: selectedInjuries.filter(\.isActive))
+        )
+        async let rehabAttempt: Result<[SupabaseRehabExercise], Error> = Self.attempt(
+            maxAttempts: 1
+        ) { try await SupabaseService.fetchRehabExercises(bodyRegions: activeRegions) }
+
+        // Exercises — critical. On failure populate the offline seed.
+        switch await exercisesAttempt {
+        case .success(let exercises):
             allExercises = exercises
-            contraindicationsByExercise = Dictionary(grouping: contras, by: \.exerciseId)
+            ExerciseCache.save(exercises)
+            print("AppState: loaded \(exercises.count) exercises from Supabase ✓")
+        case .failure(let error):
+            let detail = Self.shortErrorDetail(for: error)
+            if !cached.isEmpty {
+                // The cached catalog is already showing; no need to alarm anyone
+                print("AppState: Supabase unreachable — keeping \(cached.count) cached exercises. Reason: \(detail)")
+            } else {
+                let seed = OfflineExerciseSeed.all
+                allExercises = seed
+                exerciseLoadError = "Offline mode • \(seed.count) exercises • \(detail) — tap retry"
+                print("AppState: Supabase unreachable — using offline seed of \(seed.count) exercises. Reason: \(detail) (full: \(error.localizedDescription))")
+            }
+        }
 
-            // Map Supabase modifications to ExerciseModification
+        // Contraindications — non-critical. Empty dict is a safe default.
+        switch await contrasAttempt {
+        case .success(let contras):
+            contraindicationsByExercise = Dictionary(grouping: contras, by: \.exerciseId)
+            print("AppState: loaded \(contras.count) contraindication rows from Supabase")
+        case .failure(let error):
+            contraindicationsByExercise = [:]
+            print("AppState: contraindications failed — using empty set. \(error.localizedDescription)")
+        }
+
+        // Modifications — non-critical. Empty list is a safe default.
+        switch await modsAttempt {
+        case .success(let mods):
+            rawModifications = mods
             exerciseModifications = mods.map { mod in
                 let baseUUID = SupabaseService.stableUUID(from: mod.baseExerciseId).uuidString.lowercased()
                 return ExerciseModification(
@@ -155,24 +447,70 @@ class AppState {
                     reason: mod.description ?? mod.modificationName
                 )
             }
-
-            updateFilteredExercises()
-            print("AppState: loaded \(exercises.count) exercises, \(contras.count) contraindications, \(mods.count) modifications from Supabase")
-        } catch {
-            // Fall back to bundled JSON so the app is never empty
-            let fallback = ExerciseRepository.all
-            if !fallback.isEmpty {
-                allExercises = fallback
-                updateFilteredExercises()
-                print("AppState: Supabase failed, loaded \(fallback.count) exercises from bundled JSON")
-            } else {
-                exerciseLoadError = error.localizedDescription
-                print("AppState: failed to load exercises — \(error.localizedDescription)")
-            }
+            print("AppState: loaded \(exerciseModifications.count) modification rules from Supabase")
+        case .failure(let error):
+            rawModifications = []
+            exerciseModifications = []
+            print("AppState: modifications failed — using empty set. \(error.localizedDescription)")
         }
 
-        // Fetch clinical contraindication rules separately — table may not exist yet.
-        // WorkoutGenerator falls back to built-in rules when this is empty.
+        // Injury catalog — non-critical. Powers body-map → clinical-profile
+        // matching. Empty list falls back to the InjuryFilter built-in profiles.
+        switch await injuriesAttempt {
+        case .success(let injuries):
+            injuryCatalog = injuries
+            print("AppState: loaded \(injuries.count) injury catalog rows from Supabase")
+        case .failure(let error):
+            injuryCatalog = []
+            print("AppState: injury catalog failed — \(error.localizedDescription)")
+        }
+
+        // Progression catalog — non-critical. Generator falls back to
+        // straight prescription when this is empty.
+        switch await progressionsAttempt {
+        case .success(let progressions):
+            progressionCatalog = progressions
+            print("AppState: loaded \(progressions.count) progression rows from Supabase")
+        case .failure(let error):
+            progressionCatalog = []
+            print("AppState: progressions failed — \(error.localizedDescription)")
+        }
+
+        // Prehab catalog — non-critical. Generator skips Block A when empty.
+        switch await prehabAttempt {
+        case .success(let prehab):
+            prehabCatalog = prehab
+            print("AppState: loaded \(prehab.count) prehab exercise rows from Supabase")
+        case .failure(let error):
+            prehabCatalog = []
+            print("AppState: prehab catalog failed — \(error.localizedDescription)")
+        }
+
+        // Rehab catalog — non-critical. Generator falls back to prehab
+        // block only when this is empty.
+        switch await rehabAttempt {
+        case .success(let rehab):
+            rehabCatalog = rehab
+            print("AppState: loaded \(rehab.count) rehab exercise rows from Supabase")
+        case .failure(let error):
+            rehabCatalog = []
+            print("AppState: rehab catalog failed — \(error.localizedDescription)")
+        }
+
+        updateFilteredExercises()
+        print("AppState: filteredExercises count after load = \(filteredExercises.count)")
+
+        // Clinical contraindications — fire-and-forget in the background.
+        // Table may not exist yet; built-in rules cover the gap. Putting
+        // this in a detached Task so a hung request can't extend the
+        // overall load time the user waits for.
+        Task { [weak self] in
+            await self?.loadClinicalContraindications()
+        }
+    }
+
+    /// Background-only fetch — never blocks the loading spinner.
+    private func loadClinicalContraindications() async {
         do {
             let clinicalRows = try await SupabaseService.fetchClinicalContraindications()
             var map: [BodyPart: Set<MuscleGroup>] = [:]
@@ -187,30 +525,331 @@ class AppState {
         } catch {
             print("AppState: clinical contraindications not available — using built-in rules")
         }
+    }
 
-        isLoadingExercises = false
+    // MARK: - Network Error Helpers
+
+    /// Non-throwing variant of `withRetry` — returns a `Result` so the
+    /// caller can run multiple operations concurrently via `async let`
+    /// without one failure surfacing as a cancellation on the others.
+    private static func attempt<T>(
+        maxAttempts: Int = 3,
+        operation: @Sendable () async throws -> T
+    ) async -> Result<T, Error> {
+        do {
+            let value = try await withRetry(maxAttempts: maxAttempts, operation: operation)
+            return .success(value)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// Runs an async operation with up to 3 attempts, backing off on
+    /// transient network failures only. Non-network errors throw
+    /// immediately so we don't retry e.g. decoding bugs.
+    private static func withRetry<T>(
+        maxAttempts: Int = 3,
+        operation: () async throws -> T
+    ) async throws -> T {
+        var lastError: Error?
+        for attempt in 1...maxAttempts {
+            do {
+                return try await operation()
+            } catch {
+                lastError = error
+                if attempt < maxAttempts, isTransientNetworkError(error) {
+                    let backoffSeconds = Double(attempt) * 0.4
+                    try? await Task.sleep(nanoseconds: UInt64(backoffSeconds * 1_000_000_000))
+                    continue
+                }
+                throw error
+            }
+        }
+        throw lastError ?? URLError(.unknown)
+    }
+
+    /// True for connectivity errors that are likely transient (offline,
+    /// DNS unreachable, request timed out). Worth retrying once or twice.
+    private static func isTransientNetworkError(_ error: Error) -> Bool {
+        let urlError = error as? URLError
+        guard let code = urlError?.code else { return false }
+        switch code {
+        case .notConnectedToInternet,
+             .networkConnectionLost,
+             .cannotFindHost,
+             .cannotConnectToHost,
+             .dnsLookupFailed,
+             .timedOut:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Short label naming the specific URLError code (e.g. "DNS failed",
+    /// "TLS error"). Lets the offline banner tell us at a glance whether
+    /// the simulator can't resolve, can't connect, can't TLS-handshake,
+    /// or got an HTTP-level rejection.
+    private static func shortErrorDetail(for error: Error) -> String {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .notConnectedToInternet:     return "no internet"
+            case .networkConnectionLost:      return "connection lost"
+            case .cannotFindHost:             return "DNS failed (cannotFindHost)"
+            case .dnsLookupFailed:            return "DNS failed (dnsLookupFailed)"
+            case .cannotConnectToHost:        return "host refused"
+            case .timedOut:                   return "timed out"
+            case .secureConnectionFailed:     return "TLS handshake failed"
+            case .serverCertificateUntrusted: return "TLS cert untrusted"
+            case .badServerResponse:          return "bad server response"
+            case .userAuthenticationRequired: return "auth required"
+            default:                          return "URLError.\(urlError.code.rawValue)"
+            }
+        }
+        if let svc = error as? SupabaseService.ServiceError {
+            switch svc {
+            case .badURL:                   return "bad URL"
+            case .httpError(let code, _):   return "HTTP \(code)"
+            case .emptyResponse:            return "empty response"
+            case .decodingFailed:           return "decoding failed"
+            case .encodingFailed:           return "encoding failed"
+            }
+        }
+        return "error"
+    }
+
+    /// Translates the noisy `URLError` description into a short message
+    /// suitable for the inline error banner.
+    private static func friendlyMessage(for error: Error) -> String {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .notConnectedToInternet:
+                return "No internet connection"
+            case .networkConnectionLost:
+                return "Connection lost — tap retry"
+            case .cannotFindHost, .dnsLookupFailed:
+                return "Can't reach MotionIQ servers — check your connection"
+            case .cannotConnectToHost:
+                return "Can't connect to MotionIQ — check your connection"
+            case .timedOut:
+                return "Connection timed out — tap retry"
+            default:
+                return "Network error: \(urlError.localizedDescription)"
+            }
+        }
+        return error.localizedDescription
     }
 
     // MARK: - Auth
 
-    func completeOnboarding(user: User) {
+    /// First-run setup is done. The first daily check-in is asked tomorrow, not today.
+    func completeOnboarding(user: User, isGuest: Bool) {
+        self.isGuest = isGuest
+        _strengthProfile = nil
         currentUser = user
+        selectedInjuries = user.injuries
         hasCompletedOnboarding = true
         isAuthenticated = true
-        syncInjuriesFromUser()
+        checkInSkippedOn = Date()
+    }
+
+    /// A returning account: adopt the signed-in person and pull what they saved.
+    /// Returns whether they already have programs.
+    @discardableResult
+    func signIn(_ auth: AuthenticatedUser) async -> Bool {
+        isGuest = false
+        _strengthProfile = nil
+        currentUser = User(id: auth.id, name: auth.name, email: auth.email, equipment: Equipment.allCases)
+        isAuthenticated = true
+        if let remote = try? await SupabaseService.fetchUserInjuries(userID: auth.id.uuidString) {
+            selectedInjuries = remote
+            currentUser?.injuries = remote
+        }
+        if let remote = try? await SupabaseService.fetchFlareUps(userID: auth.id.uuidString) {
+            flareUps = remote
+        }
+        await loadPrograms()
+        await strengthProfile.loadFromSupabase()
+        return !programs.isEmpty
+    }
+
+    /// Picks up the session the SDK kept from last time, so the app opens signed in.
+    func restoreSession() async {
+        if currentUser != nil && hasCompletedOnboarding { return }
+        guard let auth = await AuthService.shared.restoredUser() else { return }
+        if await signIn(auth) {
+            hasCompletedOnboarding = true
+        }
+    }
+
+    // MARK: Email links
+
+    /// A confirmation link opened the app and signed someone in while the
+    /// first-run flow was still showing. `OnboardingContainerView` takes it from here.
+    var linkSignIn: AuthenticatedUser?
+    /// A link opened the app but couldn't sign anyone in; the account screen shows why.
+    var authLinkNotice: String?
+    /// A password-reset link opened the app; the app asks for the new password.
+    var passwordResetUser: AuthenticatedUser?
+
+    /// Handles the `motioniq://auth/…` links Supabase emails: confirm-address
+    /// links sign the person in, reset links ask for a new password first.
+    func handleAuthLink(_ url: URL) async {
+        guard url.scheme?.lowercased() == "motioniq" else { return }
+        let isPasswordReset = url.path.lowercased().contains("reset-password")
+        do {
+            let auth = try await AuthService.shared.session(fromLink: url, forPasswordReset: isPasswordReset)
+            authLinkNotice = nil
+            if isPasswordReset {
+                passwordResetUser = auth
+            } else {
+                adopt(auth)
+            }
+        } catch {
+            authLinkNotice = error.localizedDescription
+        }
+    }
+
+    /// The new password is saved; carry on as that account.
+    func finishPasswordReset() {
+        guard let auth = passwordResetUser else { return }
+        passwordResetUser = nil
+        adopt(auth)
+    }
+
+    /// Backed out of a reset: drop the session the link created.
+    func cancelPasswordReset() {
+        passwordResetUser = nil
+        Task { await AuthService.shared.signOut() }
+    }
+
+    /// Someone an email link just signed in. A guest keeps their local data
+    /// under the new id, someone mid-setup continues as that account, and a
+    /// person already signed in needs nothing.
+    private func adopt(_ auth: AuthenticatedUser) {
+        if hasCompletedOnboarding {
+            if isGuest { convertGuest(to: auth) }
+        } else {
+            linkSignIn = auth
+        }
+    }
+
+    /// Deletes the account on the server, then clears everything local.
+    func deleteAccount() async throws {
+        try await AuthService.shared.deleteAccount()
+        signOut()
+    }
+
+    /// A guest who made an account: keep everything they built, now under their id.
+    func convertGuest(to auth: AuthenticatedUser) {
+        let injuries = selectedInjuries
+        let savedPrograms = programs
+        let previous = currentUser
+        isGuest = false
+        _strengthProfile = nil
+        currentUser = User(
+            id: auth.id,
+            name: auth.name.isEmpty ? (previous?.name ?? "") : auth.name,
+            email: auth.email,
+            experienceLevel: previous?.experienceLevel ?? .beginner,
+            goals: previous?.goals ?? [],
+            injuries: injuries,
+            equipment: previous?.equipment ?? Equipment.allCases,
+            createdAt: previous?.createdAt ?? Date(),
+            painReports: previous?.painReports ?? []
+        )
+        let userID = auth.id.uuidString
+        Task {
+            for injury in injuries { try? await SupabaseService.saveUserInjury(injury, userID: userID) }
+            for program in savedPrograms { try? await SupabaseService.saveUserProgram(program, userID: userID) }
+        }
     }
 
     func signOut() {
+        Task { await AuthService.shared.signOut() }
+        // The user goes first so the injury sync below has no account to write to
         currentUser = nil
         isAuthenticated = false
+        isGuest = false
         hasCompletedOnboarding = false
+        selectedInjuries = []
+        programs = []
+        savedWorkouts = []
+        savedExercises = []
+        checkIns = []
+        flareUps = []
+        checkInSkippedOn = nil
+        pendingProgramRequest = nil
+        _strengthProfile = nil
         selectedTab = .home
     }
 
-    /// Resets onboarding so the user sees the redesigned flow once.
-    func resetForRedesign() {
-        hasCompletedOnboarding = false
-        selectedTab = .home
+    // MARK: - Daily check-in
+
+    /// True once a day, after setup, until the person answers or skips.
+    var needsCheckInToday: Bool {
+        guard hasCompletedOnboarding, currentUser != nil, pendingProgramRequest == nil else { return false }
+        let calendar = Calendar.current
+        if let last = checkIns.last?.date, calendar.isDateInToday(last) { return false }
+        if let skipped = checkInSkippedOn, calendar.isDateInToday(skipped) { return false }
+        return true
+    }
+
+    func recordCheckIn(_ checkIn: DailyCheckIn) {
+        checkIns.append(checkIn)
+        // Today's pain score per injury feeds the rehab phase engine
+        var injuries = selectedInjuries
+        for update in checkIn.injuryUpdates {
+            guard let pain = update.pain,
+                  let idx = injuries.firstIndex(where: { $0.id == update.injuryId }) else { continue }
+            injuries[idx].painScore = pain
+        }
+        selectedInjuries = injuries
+        currentUser?.injuries = injuries
+        if let userID = cloudUserID {
+            Task {
+                try? await SupabaseService.saveCheckIn(checkIn, userID: userID)
+                // The rules read today's answers: a flare can regress a phase,
+                // a confirmed full range of motion can unlock the next one
+                await runRehabProgression()
+            }
+        }
+    }
+
+    // MARK: - Rehab progression (server rules)
+
+    /// Asks the server's progression rules whether each active injury should
+    /// advance, hold, regress or resolve, then adopts whatever phase they set.
+    /// Guests have nothing on the server, so nothing happens for them.
+    func runRehabProgression() async {
+        guard let userID = cloudUserID else { return }
+        var changed = false
+        for injury in selectedInjuries where injury.isActive {
+            guard let decision = try? await SupabaseService.applyProgression(userInjuryID: injury.id) else { continue }
+            if decision.changedPhase {
+                changed = true
+                print("[AppState] \(injury.spokenName): \(decision.decision) → \(decision.toPhase ?? "resolved"). \(decision.reason ?? "")")
+            }
+        }
+        // Resolved injuries drop out here: the server marked them inactive
+        guard changed, let remote = try? await SupabaseService.fetchUserInjuries(userID: userID) else { return }
+        selectedInjuries = remote
+        currentUser?.injuries = remote
+    }
+
+    func skipCheckInToday() {
+        checkInSkippedOn = Date()
+    }
+
+    private func persistCheckIns() {
+        if let data = try? JSONEncoder().encode(checkIns) {
+            UserDefaults.standard.set(data, forKey: "checkIns")
+        }
+    }
+
+    private static func loadCheckIns() -> [DailyCheckIn] {
+        guard let data = UserDefaults.standard.data(forKey: "checkIns") else { return [] }
+        return (try? JSONDecoder().decode([DailyCheckIn].self, from: data)) ?? []
     }
 
     // MARK: - User Persistence
@@ -227,6 +866,157 @@ class AppState {
     private static func loadUser() -> User? {
         guard let data = UserDefaults.standard.data(forKey: "currentUser") else { return nil }
         return try? JSONDecoder().decode(User.self, from: data)
+    }
+
+    // MARK: - Pain Reports
+
+    /// Exercise IDs hidden from programs because the user reported pain
+    /// within the last `PainReport.suppressionDays`.
+    var suppressedExerciseIDs: Set<UUID> {
+        currentUser?.suppressedExerciseIDs ?? []
+    }
+
+    func activePainReport(for exerciseId: UUID) -> PainReport? {
+        currentUser?.activePainReports.first { $0.exerciseId == exerciseId }
+    }
+
+    func reportPain(exercise: Exercise, level: Int, note: String?) {
+        guard currentUser != nil else { return }
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let report = PainReport(
+            exerciseId: exercise.id,
+            exerciseName: exercise.name,
+            painLevel: level,
+            note: (trimmed?.isEmpty ?? true) ? nil : trimmed
+        )
+        currentUser?.painReports.removeAll { $0.exerciseId == exercise.id && $0.isActive }
+        currentUser?.painReports.append(report)
+        currentUser?.updatedAt = Date()
+    }
+
+    func clearPainReport(for exerciseId: UUID) {
+        currentUser?.painReports.removeAll { $0.exerciseId == exerciseId && $0.isActive }
+        currentUser?.updatedAt = Date()
+    }
+
+    /// Workout exercises minus anything currently paused by a pain report.
+    /// Some rehab days build their exercises on the fly with fresh ids, so a
+    /// report is matched by name as well as id.
+    func visibleExercises(in workout: Workout) -> [WorkoutExercise] {
+        let reports = currentUser?.activePainReports ?? []
+        guard !reports.isEmpty else { return workout.exercises }
+        let ids = Set(reports.map(\.exerciseId))
+        let names = Set(reports.map { $0.exerciseName.lowercased() })
+        return workout.exercises.filter {
+            !ids.contains($0.exercise.id) && !names.contains($0.exercise.name.lowercased())
+        }
+    }
+
+    /// Whether an exercise must stay out of anything built now: paused by a
+    /// pain report (id or name) or excluded by an active flare-up. Used as a
+    /// final pass over generated workouts, whatever pool they came from.
+    func isExcludedFromNewWorkouts(_ exercise: Exercise) -> Bool {
+        if suppressedExerciseIDs.contains(exercise.id) { return true }
+        let name = exercise.name.lowercased()
+        if currentUser?.activePainReports.contains(where: { $0.exerciseName.lowercased() == name }) == true {
+            return true
+        }
+        return flareGuard.isExcluded(exercise)
+    }
+
+    // MARK: - Flare-ups
+
+    /// Files the flare-ups from the end-of-workout question: one record per
+    /// exercise (with the muscles it works), a pain pause on the exercise
+    /// itself, and a rewrite of the next two weeks of scheduled workouts.
+    func recordFlareUps(_ reports: [FlareReport], in logs: [ExerciseLog], workoutID: UUID) {
+        let exercisesByID = Dictionary(
+            logs.map { ($0.workoutItem.exercise.id, $0.workoutItem.exercise) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var added: [FlareUp] = []
+        for report in reports {
+            guard let exercise = exercisesByID[report.exerciseId] else { continue }
+            let injury = selectedInjuries.first { $0.id == report.injuryId }
+            let flare = FlareUp(
+                injuryId: injury?.id,
+                injuryName: injury?.spokenName ?? "injury",
+                exercise: exercise,
+                painLevel: report.painLevel,
+                workoutId: workoutID,
+                note: report.note
+            )
+            flareUps.removeAll { $0.exerciseId == exercise.id && $0.isActive }
+            flareUps.append(flare)
+            added.append(flare)
+            // The existing pain pause keeps the "PAUSED" pill on the exercise
+            reportPain(exercise: exercise, level: max(1, report.painLevel), note: report.note)
+        }
+        guard !added.isEmpty else { return }
+
+        // The session just finished is history; only what's still ahead changes
+        applyFlareGuardToPrograms(excludingWorkoutID: workoutID)
+
+        if let cloud = cloudUserID {
+            Task {
+                for flare in added {
+                    try? await SupabaseService.saveFlareUp(
+                        flare, userID: cloud, exerciseSourceID: exercisesByID[flare.exerciseId]?.sourceId
+                    )
+                }
+            }
+        }
+    }
+
+    /// Ends a flare-up's rest period early.
+    func clearFlareUp(id: UUID) {
+        guard let idx = flareUps.firstIndex(where: { $0.id == id }) else { return }
+        flareUps[idx].clearedAt = Date()
+        clearPainReport(for: flareUps[idx].exerciseId)
+        if let cloud = cloudUserID {
+            Task { try? await SupabaseService.clearFlareUp(id: id, userID: cloud) }
+        }
+    }
+
+    /// Rewrites the next two weeks of every program so nothing the active
+    /// flare-ups exclude is still scheduled: a safe stand-in where the
+    /// catalog has one, otherwise the exercise is dropped.
+    func applyFlareGuardToPrograms(excludingWorkoutID: UUID? = nil) {
+        let rules = flareGuard
+        guard !rules.isEmpty else { return }
+        var touched: [Workout] = []
+        for p in programs.indices {
+            let window = programs[p].currentWeek...(programs[p].currentWeek + 1)
+            for w in programs[p].workouts.indices
+            where !programs[p].workouts[w].isCompleted
+                && programs[p].workouts[w].id != excludingWorkoutID
+                && window.contains(programs[p].workouts[w].weekNumber) {
+                if let rewritten = rules.rewrite(
+                    programs[p].workouts[w], catalog: allExercises, modifications: exerciseModifications
+                ) {
+                    programs[p].workouts[w] = rewritten
+                    touched.append(rewritten)
+                }
+            }
+        }
+        if let cloud = cloudUserID, !touched.isEmpty {
+            Task {
+                for workout in touched {
+                    try? await SupabaseService.upsertProgramWorkout(workout, userID: cloud)
+                }
+            }
+        }
+    }
+
+    private func persistFlareUps() {
+        if let data = try? JSONEncoder().encode(flareUps) {
+            UserDefaults.standard.set(data, forKey: "flareUps")
+        }
+    }
+
+    private static func loadFlareUps() -> [FlareUp] {
+        guard let data = UserDefaults.standard.data(forKey: "flareUps") else { return [] }
+        return (try? JSONDecoder().decode([FlareUp].self, from: data)) ?? []
     }
 
     // MARK: - Saved Workouts
@@ -335,6 +1125,10 @@ class AppState {
         selectedInjuries.contains { $0.name == region.name }
     }
 
+    // MARK: - Injury Persistence
+
+    /// Write-through cache: always save to UserDefaults for instant offline load,
+    /// then sync to Supabase in the background.
     private func persistInjuries() {
         if let data = try? JSONEncoder().encode(selectedInjuries) {
             UserDefaults.standard.set(data, forKey: "selectedInjuries")
@@ -346,12 +1140,55 @@ class AppState {
         return (try? JSONDecoder().decode([Injury].self, from: data)) ?? []
     }
 
-    /// Populates `selectedInjuries` from the user's profile injuries.
+    /// Diffs old vs new injury list and upserts added/modified rows,
+    /// soft-deletes removed rows. Fire-and-forget — failures are logged only.
+    private func syncInjuriesToSupabase(old: [Injury], new: [Injury]) {
+        guard let userID = cloudUserID else { return }
+        let oldIDs = Set(old.map(\.id))
+        let newIDs = Set(new.map(\.id))
+
+        let removed = old.filter { !newIDs.contains($0.id) }
+        let addedOrChanged = new.filter { inj in
+            !oldIDs.contains(inj.id) ||
+            old.first(where: { $0.id == inj.id }) != inj
+        }
+
+        Task {
+            for inj in addedOrChanged {
+                try? await SupabaseService.saveUserInjury(inj, userID: userID)
+            }
+            for inj in removed {
+                try? await SupabaseService.deleteUserInjury(id: inj.id, userID: userID)
+            }
+        }
+    }
+
+    /// On login: fetch injuries from Supabase and merge with local cache.
+    /// Remote wins for any ID that exists in both — ensures the server is the
+    /// source of truth while keeping offline-created injuries intact.
+    func loadInjuriesFromSupabase() {
+        guard let userID = cloudUserID else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            guard let remote = try? await SupabaseService.fetchUserInjuries(userID: userID),
+                  !remote.isEmpty else { return }
+            await MainActor.run {
+                let remoteIDs = Set(remote.map(\.id))
+                // Keep any local injuries that aren't on the server yet
+                let localOnly = self.selectedInjuries.filter { !remoteIDs.contains($0.id) }
+                self.selectedInjuries = remote + localOnly
+            }
+        }
+    }
+
+    /// Populates `selectedInjuries` from the user's profile injuries (legacy path).
     func syncInjuriesFromUser() {
         let userInjuries = currentUser?.injuries.filter(\.isActive) ?? []
         if selectedInjuries.isEmpty && !userInjuries.isEmpty {
             selectedInjuries = userInjuries
         }
+        // Also pull from Supabase — remote may have more recent data
+        loadInjuriesFromSupabase()
     }
 
     /// Updates the user's injury list and re-syncs to the filter pipeline.
@@ -361,6 +1198,193 @@ class AppState {
     }
 
     // MARK: - Workout Generation
+
+    // MARK: - Workout Completion
+
+    /// Called when the user taps "Finish" in ActiveWorkoutView.
+    /// Saves logged sets, marks the workout complete, then asks GPT to
+    /// update the next session's prescribed weights via progressive overload.
+    func completeWorkout(workout: Workout, exercises: [ExerciseLog], durationSeconds: Int, flares: [FlareReport] = []) {
+        guard let user = currentUser else { return }
+        let cloud = cloudUserID  // nil for guests: progress stays on the device
+        let flareByExercise = Dictionary(flares.map { ($0.exerciseId, $0) }, uniquingKeysWith: { first, _ in first })
+
+        Task {
+            // 1. Roll every completed set into the local strength record. A
+            //    flare-up's pain lands on that exercise's sets.
+            for log in exercises {
+                let completedSets = log.sets.filter(\.isCompleted)
+                let pain = flareByExercise[log.workoutItem.exercise.id].map { Double($0.painLevel) }
+                for (i, set) in completedSets.enumerated() {
+                    strengthProfile.recordSet(ExerciseSetLog(
+                        exerciseId: log.workoutItem.exercise.id,
+                        workoutId: workout.id,
+                        setNumber: i + 1,
+                        repsCompleted: set.reps,
+                        weightUsedLbs: set.weight > 0 ? set.weight : nil,
+                        painDuring: pain
+                    ))
+                }
+            }
+
+            // 1a. Remember the flare-ups and steer the next two weeks around them
+            if !flares.isEmpty {
+                recordFlareUps(flares, in: exercises, workoutID: workout.id)
+            }
+
+            // 2. Mark the workout as completed in the local programs array
+            guard let pIdx = programs.firstIndex(where: { $0.id == workout.programId }),
+                  let wIdx = programs[pIdx].workouts.firstIndex(where: { $0.id == workout.id })
+            else { return }
+
+            programs[pIdx].workouts[wIdx].isCompleted = true
+            programs[pIdx].workouts[wIdx].completedAt = Date()
+            let completedWorkout = programs[pIdx].workouts[wIdx]
+
+            // 3. Save the completed workout, then the session's logs (one row
+            //    per exercise; the rehab rules read sessions and pain from these)
+            if let cloud {
+                try? await SupabaseService.upsertProgramWorkout(completedWorkout, userID: cloud)
+                for log in exercises {
+                    let done = log.sets.filter(\.isCompleted)
+                    guard !done.isEmpty, let sourceID = log.workoutItem.exercise.sourceId else { continue }
+                    let flare = flareByExercise[log.workoutItem.exercise.id]
+                    try? await SupabaseService.logExerciseSession(
+                        userID: cloud,
+                        programID: workout.programId,
+                        exerciseID: sourceID,
+                        setsCompleted: done.count,
+                        repsCompleted: done.map { String($0.reps) }.joined(separator: ","),
+                        weightLbs: done.map(\.weight).max().flatMap { $0 > 0 ? $0 : nil },
+                        rpe: nil,
+                        painDuring: flare?.painLevel,
+                        userInjuryID: flare?.injuryId
+                    )
+                }
+                // 3a. Let the server's rehab rules react to the new session
+                await runRehabProgression()
+            }
+
+            // 3b. Local double progression: recompute the recommended load for
+            //     every lift logged with a weight and push it to all future
+            //     occurrences in this program. Instant and offline-safe.
+            var decisions: [UUID: ProgressiveOverloadService.Decision] = [:]
+            for log in exercises {
+                let done = log.sets.filter(\.isCompleted).map { (weight: $0.weight, reps: $0.reps) }
+                if let d = ProgressiveOverloadService.nextLoad(
+                    exercise: log.workoutItem.exercise,
+                    prescribedReps: log.workoutItem.reps,
+                    completedSets: done
+                ) {
+                    decisions[log.workoutItem.exercise.id] = d
+                }
+            }
+            var touched: [Workout] = []
+            for i in programs[pIdx].workouts.indices where !programs[pIdx].workouts[i].isCompleted {
+                var changed = false
+                for e in programs[pIdx].workouts[i].exercises.indices {
+                    guard let d = decisions[programs[pIdx].workouts[i].exercises[e].exercise.id] else { continue }
+                    programs[pIdx].workouts[i].exercises[e].prescribedWeightLbs = d.weight
+                    programs[pIdx].workouts[i].exercises[e].notes = d.note
+                    changed = true
+                }
+                if changed { touched.append(programs[pIdx].workouts[i]) }
+            }
+            if let cloud {
+                for w in touched {
+                    try? await SupabaseService.upsertProgramWorkout(w, userID: cloud)
+                }
+            }
+
+            // 3c. Advance the program week once every workout in it is done
+            let week = programs[pIdx].currentWeek
+            let weekDone = programs[pIdx].workouts.filter { $0.weekNumber == week }.allSatisfy(\.isCompleted)
+            if weekDone && week < programs[pIdx].lengthWeeks.rawValue {
+                programs[pIdx].currentWeek = week + 1
+            }
+
+            // 4. Find the next incomplete workout in this program
+            let incomplete = programs[pIdx].workouts.filter { !$0.isCompleted }
+            let nextWorkout: Workout? = incomplete.sorted { (a: Workout, b: Workout) -> Bool in
+                if a.weekNumber != b.weekNumber { return a.weekNumber < b.weekNumber }
+                return a.dayNumber < b.dayNumber
+            }.first
+
+            guard let next = nextWorkout else { return }
+
+            // With AI off, the local double-progression decisions above are
+            // the whole story; nothing to send to the edge function.
+            guard AIFeatures.enabled else { return }
+
+            // 5. Build the completed session summary for GPT
+            let sessionSummary: [[String: Any]] = exercises.compactMap { log in
+                let done = log.sets.filter(\.isCompleted)
+                guard !done.isEmpty else { return nil }
+                let weights = done.compactMap { $0.weight > 0 ? $0.weight : nil }
+                let avgWeight = weights.isEmpty ? 0.0 : weights.reduce(0, +) / Double(weights.count)
+                let avgReps = done.map(\.reps).reduce(0, +) / done.count
+                return [
+                    "name": log.workoutItem.exercise.name,
+                    "exerciseId": log.workoutItem.exercise.id.uuidString,
+                    "setsCompleted": done.count,
+                    "avgWeightLbs": avgWeight,
+                    "avgReps": avgReps,
+                    "topSetWeightLbs": weights.max() ?? 0,
+                    "maxPain": flareByExercise[log.workoutItem.exercise.id]?.painLevel ?? 0
+                ]
+            }
+
+            // 6. Build strength profile snapshot for GPT context
+            var profileSnapshot: [String: Any] = [:]
+            for log in exercises {
+                let ex = log.workoutItem.exercise
+                if let record = strengthProfile.record(for: ex.id) {
+                    profileSnapshot[ex.name] = [
+                        "lastWeightLbs": record.lastUsedWeight,
+                        "estimated1RM": record.estimated1RM as Any
+                    ]
+                }
+            }
+
+            // 7. Call GPT to adapt the next workout's prescriptions
+            do {
+                let result = try await SupabaseService.adaptNextWorkout(
+                    completedSession: sessionSummary,
+                    nextWorkout: next,
+                    strengthProfile: profileSnapshot,
+                    goal: programs[pIdx].goal,
+                    experienceLevel: user.experienceLevel,
+                    weekNumber: next.weekNumber,
+                    injuries: selectedInjuries
+                )
+
+                // 8. Apply the adapted prescriptions to the next workout
+                guard let nIdx = programs[pIdx].workouts.firstIndex(where: { $0.id == next.id }) else { return }
+                for adapted in result.adaptedExercises {
+                    if let eIdx = programs[pIdx].workouts[nIdx].exercises.firstIndex(where: { $0.id == adapted.id }) {
+                        programs[pIdx].workouts[nIdx].exercises[eIdx].sets = adapted.sets
+                        programs[pIdx].workouts[nIdx].exercises[eIdx].reps = adapted.reps
+                        // The local double-progression decision is authoritative for load;
+                        // the AI only fills in lifts it couldn't be computed for.
+                        let exId = programs[pIdx].workouts[nIdx].exercises[eIdx].exercise.id
+                        if decisions[exId] == nil, adapted.prescribedWeightLbs > 0 {
+                            programs[pIdx].workouts[nIdx].exercises[eIdx].prescribedWeightLbs = adapted.prescribedWeightLbs
+                        }
+                        if decisions[exId] == nil, let note = adapted.coachNote {
+                            programs[pIdx].workouts[nIdx].exercises[eIdx].notes = note
+                        }
+                    }
+                }
+
+                // 9. Save the updated next workout to Supabase
+                if let cloud {
+                    try? await SupabaseService.upsertProgramWorkout(programs[pIdx].workouts[nIdx], userID: cloud)
+                }
+            } catch {
+                print("[AppState] adaptNextWorkout failed: \(error) — next workout keeps current prescriptions")
+            }
+        }
+    }
 
     func generateWorkout() {
         let injuries = selectedInjuries
@@ -372,8 +1396,9 @@ class AppState {
             goal: activeTrainingGoal,
             injuries: injuries,
             substitutions: lastSubstitutions,
-            injuryTolerance: tolerance
-        )
+            injuryTolerance: tolerance,
+            excludedExerciseIDs: excludedExerciseIDs
+        ).filter { !isExcludedFromNewWorkouts($0.exercise) }
     }
 
     func generateTodayWorkout(goal: TrainingGoal) {
@@ -392,8 +1417,9 @@ class AppState {
             from: result,
             goal: goal,
             injuries: selectedInjuries,
-            injuryTolerance: tolerance
-        )
+            injuryTolerance: tolerance,
+            excludedExerciseIDs: excludedExerciseIDs
+        ).filter { !isExcludedFromNewWorkouts($0.exercise) }
     }
 
     // MARK: - Private
@@ -441,6 +1467,13 @@ class AppState {
         filteredExercises = result.exercises
         lastSubstitutions = result.substitutions
     }
+}
+
+/// The program to build as soon as the main screen appears after setup.
+struct ProgramRequest: Identifiable, Equatable {
+    let id = UUID()
+    let goal: Goal
+    let length: ProgramLength
 }
 
 enum AppTab: Int, Hashable, CaseIterable {

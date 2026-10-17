@@ -28,7 +28,7 @@ struct ExerciseListView: View {
                             .padding(.top, DesignSystem.Spacing.small)
 
                             ForEach(Array(appState.filteredExercises.enumerated()), id: \.element.id) { index, exercise in
-                                GlassCardView {
+                                MIQCard {
                                     VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
                                         Text(exercise.name)
                                             .font(DesignSystem.Typography.headline)

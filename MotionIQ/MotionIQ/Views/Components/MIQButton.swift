@@ -21,24 +21,22 @@ struct MIQButton: View {
                     ProgressView()
                         .tint(foregroundColor)
                 }
-                Text(title.uppercased())
-                    .font(.system(size: 15, weight: .bold))
-                    .tracking(0.8)
+                Text(title)
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
             }
             .frame(maxWidth: .infinity)
-            .frame(height: MIQSpacing.buttonHeight)
-            .background(backgroundView, in: RoundedRectangle(cornerRadius: DesignSystem.Radius.medium, style: .continuous))
+            .frame(height: 56)
+            .background(backgroundView, in: Capsule())
             .foregroundStyle(foregroundColor)
             .overlay {
                 if style == .outline {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.medium, style: .continuous)
-                        .stroke(DesignSystem.Colors.accent, lineWidth: 1.5)
+                    Capsule().stroke(Color.miqBorderStrong, lineWidth: 1.5)
                 }
             }
         }
         .buttonStyle(ScaleButtonStyle())
         .disabled(isDisabled || isLoading)
-        .opacity(isDisabled ? 0.4 : 1.0)
+        .opacity(isDisabled ? 0.35 : 1.0)
     }
 
     private var backgroundView: some ShapeStyle {
@@ -46,7 +44,7 @@ struct MIQButton: View {
         case .primary:
             AnyShapeStyle(DesignSystem.Colors.accent)
         case .secondary:
-            AnyShapeStyle(DesignSystem.Colors.surface)
+            AnyShapeStyle(Color.miqSurfaceElevated)
         case .outline:
             AnyShapeStyle(Color.clear)
         case .destructive:
@@ -56,9 +54,9 @@ struct MIQButton: View {
 
     private var foregroundColor: Color {
         switch style {
-        case .primary: .black
-        case .secondary: DesignSystem.Colors.textPrimary
-        case .outline: DesignSystem.Colors.accent
+        case .primary:     Color(hex: "06110E")
+        case .secondary:   .miqTextPrimary
+        case .outline:     .miqTextPrimary
         case .destructive: .white
         }
     }

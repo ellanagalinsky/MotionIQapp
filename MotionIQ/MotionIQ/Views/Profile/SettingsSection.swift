@@ -1,7 +1,11 @@
 import SwiftUI
 
 struct SettingsSection: View {
+    let weightUnit: WeightUnit
+    let onToggleUnits: () -> Void
     let onSignOut: () -> Void
+    /// Only accounts can be deleted; guests have nothing on the server.
+    var onDeleteAccount: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -10,7 +14,10 @@ struct SettingsSection: View {
             VStack(spacing: 0) {
                 SettingsRow(icon: "bell", title: "Notifications", trailing: "On")
                 Divider().overlay(DesignSystem.Colors.separator)
-                SettingsRow(icon: "ruler", title: "Units", trailing: "Imperial")
+                Button(action: onToggleUnits) {
+                    SettingsRow(icon: "ruler", title: "Units", trailing: weightUnit.label)
+                }
+                .buttonStyle(.plain)
                 Divider().overlay(DesignSystem.Colors.separator)
                 SettingsRow(icon: "questionmark.circle", title: "Help & Support")
                 Divider().overlay(DesignSystem.Colors.separator)
@@ -30,6 +37,24 @@ struct SettingsSection: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
+                }
+
+                if let onDeleteAccount {
+                    Divider().overlay(DesignSystem.Colors.separator)
+                    Button(action: onDeleteAccount) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(DesignSystem.Colors.error)
+                                .frame(width: 24)
+                            Text("Delete Account")
+                                .font(DesignSystem.Typography.body)
+                                .foregroundStyle(DesignSystem.Colors.error)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                    }
                 }
             }
             .background(
@@ -80,5 +105,6 @@ private struct SettingsRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+        .contentShape(Rectangle())   // the whole row taps, not just the text
     }
 }

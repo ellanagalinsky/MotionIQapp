@@ -4,8 +4,16 @@ import SwiftUI
 class ProgramViewModel {
     var showingBuilder = false
 
+    /// Goal pre-selected when the builder opens. Set by tapping a
+    /// program-option card in the Programs tab.
+    var prefilledGoal: Goal?
+
     /// Reference to shared programs in AppState.
     private weak var appState: AppState?
+
+    /// Maximum simultaneous active programs. App lets users run a few
+    /// programs in parallel (e.g. Strength + Mobility & Prehab + Rehab).
+    static let maxActivePrograms = 4
 
     var programs: [Program] {
         get { appState?.programs ?? [] }
@@ -16,29 +24,71 @@ class ProgramViewModel {
         self.appState = appState
     }
 
-    var activeProgram: Program? {
-        programs.first(where: \.isActive)
+    /// All currently active programs (up to `maxActivePrograms`).
+    var activePrograms: [Program] {
+        programs.filter(\.isActive)
     }
 
+    /// Programs that are no longer active (cancelled / completed / archived).
     var pastPrograms: [Program] {
         programs.filter { !$0.isActive }
     }
 
-    func activateProgram(_ program: Program) {
-        for i in programs.indices {
-            programs[i].isActive = false
-        }
-        if let index = programs.firstIndex(where: { $0.id == program.id }) {
-            programs[index].isActive = true
+    /// True if the user has already reached the active-program cap.
+    var atActiveCap: Bool {
+        activePrograms.count >= Self.maxActivePrograms
+    }
+
+    /// Toggles a program's active state. Respects the cap when
+    /// trying to activate a program that's currently inactive.
+    func toggleActive(_ program: Program) {
+        guard let idx = programs.firstIndex(where: { $0.id == program.id }) else { return }
+        if programs[idx].isActive {
+            programs[idx].isActive = false
+        } else if !atActiveCap {
+            programs[idx].isActive = true
         }
     }
 
+    /// Adds a newly-built program via `AppState.addProgram` so the
+    /// activation rules (and the active-program cap) are applied in
+    /// exactly one place — never duplicated across screens.
     func addProgram(_ program: Program) {
-        var newProgram = program
-        newProgram.isActive = true
-        for i in programs.indices {
-            programs[i].isActive = false
-        }
-        programs.insert(newProgram, at: 0)
+        appState?.addProgram(program)
+    }
+
+    /// Permanently removes a program from the user's library.
+    func deleteProgram(_ program: Program) {
+        programs.removeAll { $0.id == program.id }
+    }
+
+    /// Marks a program as cancelled — keeps it in history (inactive)
+    /// so the user can see what they were doing without resuming it.
+    func cancelProgram(_ program: Program) {
+        guard let idx = programs.firstIndex(where: { $0.id == program.id }) else { return }
+        programs[idx].isActive = false
+    }
+
+    // MARK: - Workout Customization
+
+    /// Replaces the workout for a specific (program, week, day). Used by
+    /// the workout-edit sheet to commit changes back to the program.
+    func replaceWorkout(_ workout: Workout, in programID: UUID) {
+        guard let pIdx = programs.firstIndex(where: { $0.id == programID }) else { return }
+        guard let wIdx = programs[pIdx].workouts.firstIndex(where: { $0.id == workout.id })
+        else { return }
+        programs[pIdx].workouts[wIdx] = workout
+    }
+
+    /// Removes a workout from a program entirely.
+    func removeWorkout(_ workout: Workout, from programID: UUID) {
+        guard let pIdx = programs.firstIndex(where: { $0.id == programID }) else { return }
+        programs[pIdx].workouts.removeAll { $0.id == workout.id }
+    }
+
+    /// Adds a custom workout to a program (e.g. for an extra training day).
+    func addWorkout(_ workout: Workout, to programID: UUID) {
+        guard let pIdx = programs.firstIndex(where: { $0.id == programID }) else { return }
+        programs[pIdx].workouts.append(workout)
     }
 }

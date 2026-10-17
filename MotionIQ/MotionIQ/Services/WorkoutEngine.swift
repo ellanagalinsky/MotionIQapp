@@ -519,58 +519,114 @@ enum WorkoutEngine {
         isCompound: Bool,
         level: ExperienceLevel
     ) -> Prescription {
+        // Evidence base: hypertrophy is load-independent from ~6–30 reps when sets
+        // are 0–3 RIR (Schoenfeld 2017/2021); ≥80% 1RM is superior for strength;
+        // compound lifts need ≥2 min rest (Schoenfeld 2016, Singer 2024); slow tempo
+        // adds nothing outside rehab (Schoenfeld 2015); high-rep/short-rest lifting
+        // is not superior for fat loss. Beginners plateau-free at ~10 sets/muscle/wk.
+        let beginnerSets = level == .beginner
         switch goal {
         case .strength:
             if isCompound {
-                return Prescription(sets: 4, reps: "3-5", rest: 180, notes: "Heavy load, full recovery")
+                return Prescription(sets: beginnerSets ? 3 : 4, reps: "3-5", rest: 180, notes: "1-3 RIR, full recovery between sets")
             }
-            return Prescription(sets: 3, reps: "5-8", rest: 120, notes: nil)
+            return Prescription(sets: 3, reps: "6-10", rest: 120, notes: "2 RIR")
 
         case .hypertrophy:
             if isCompound {
-                return Prescription(sets: 4, reps: "8-12", rest: 90, notes: nil)
+                return Prescription(sets: beginnerSets ? 3 : 4, reps: "6-10", rest: 120, notes: "0-2 RIR on final set, full ROM")
             }
-            return Prescription(sets: 3, reps: "10-15", rest: 60, notes: "Focus on time under tension")
+            return Prescription(sets: 3, reps: "8-15", rest: 90, notes: "0-2 RIR, load the stretched position")
 
         case .endurance, .weightLoss:
+            // Fat loss comes from energy balance + retained muscle, so the lifting
+            // prescription stays a hypertrophy prescription; conditioning is separate.
             if isCompound {
-                return Prescription(sets: 3, reps: "15-20", rest: 45, notes: nil)
+                return Prescription(sets: 3, reps: "8-12", rest: 120, notes: "1-2 RIR")
             }
-            return Prescription(sets: 3, reps: "15-25", rest: 30, notes: "Minimal rest, keep heart rate up")
+            return Prescription(sets: 3, reps: "10-15", rest: 90, notes: "1-2 RIR")
 
         case .mobility:
-            return Prescription(sets: 2, reps: "10-12", rest: 30, notes: "Slow, controlled movement")
+            return Prescription(sets: 2, reps: "10-12", rest: 30, notes: "Controlled, end-range focus")
 
         case .rehabilitation:
-            return Prescription(sets: 2, reps: "12-15", rest: 60, notes: "Light load, pain-free range only")
+            return Prescription(sets: 3, reps: "10-15", rest: 60, notes: "Pain ≤3/10 acceptable if it settles within 24h")
 
         case .sport:
             if isCompound {
-                return Prescription(sets: 4, reps: "5-8", rest: 120, notes: "Explosive tempo")
+                return Prescription(sets: 4, reps: "4-6", rest: 180, notes: "Explosive concentric intent, 2 RIR")
             }
-            return Prescription(sets: 3, reps: "8-12", rest: 75, notes: nil)
+            return Prescription(sets: 3, reps: "8-12", rest: 90, notes: nil)
 
         case .generalFitness:
             if isCompound {
                 switch level {
-                case .beginner:     return Prescription(sets: 3, reps: "8-10", rest: 90, notes: nil)
-                case .intermediate: return Prescription(sets: 4, reps: "6-10", rest: 120, notes: nil)
-                case .advanced:     return Prescription(sets: 4, reps: "4-8", rest: 150, notes: nil)
-                case .elite:        return Prescription(sets: 5, reps: "3-6", rest: 180, notes: nil)
+                case .beginner:     return Prescription(sets: 3, reps: "8-12", rest: 120, notes: "2-3 RIR")
+                case .intermediate: return Prescription(sets: 3, reps: "6-10", rest: 120, notes: "1-2 RIR")
+                case .advanced:     return Prescription(sets: 4, reps: "5-8", rest: 150, notes: "1-2 RIR")
+                case .elite:        return Prescription(sets: 4, reps: "4-8", rest: 180, notes: "1-2 RIR")
                 }
             }
             switch level {
-            case .beginner:     return Prescription(sets: 2, reps: "10-12", rest: 60, notes: nil)
-            case .intermediate: return Prescription(sets: 3, reps: "10-15", rest: 60, notes: nil)
-            case .advanced:     return Prescription(sets: 3, reps: "8-12", rest: 75, notes: nil)
-            case .elite:        return Prescription(sets: 4, reps: "8-15", rest: 60, notes: nil)
+            case .beginner:     return Prescription(sets: 2, reps: "10-15", rest: 90, notes: "2 RIR")
+            case .intermediate: return Prescription(sets: 3, reps: "8-15", rest: 90, notes: "1-2 RIR")
+            case .advanced:     return Prescription(sets: 3, reps: "8-12", rest: 90, notes: "0-2 RIR")
+            case .elite:        return Prescription(sets: 4, reps: "8-15", rest: 90, notes: "0-2 RIR")
             }
 
         case .rehabStrength:
             if isCompound {
-                return Prescription(sets: 3, reps: "8-12", rest: 90, notes: "Moderate load, controlled tempo")
+                return Prescription(sets: 3, reps: "8-12", rest: 120, notes: "2-3 RIR, pain ≤3/10")
             }
-            return Prescription(sets: 3, reps: "10-15", rest: 60, notes: "Pain-free range of motion")
+            return Prescription(sets: 3, reps: "10-15", rest: 90, notes: "Pain-free range of motion")
+
+        case .conditioning:
+            // Strength work inside a conditioning block still uses adequate rest;
+            // the metabolic stimulus comes from the conditioning pieces themselves.
+            if isCompound {
+                return Prescription(sets: 3, reps: "8-12", rest: 90, notes: "2 RIR")
+            }
+            return Prescription(sets: 3, reps: "12-15", rest: 60, notes: "1-2 RIR")
+
+        case .athleticPerformance:
+            if isCompound {
+                return Prescription(sets: 5, reps: "3-5", rest: 180, notes: "Maximal velocity intent, 2 RIR")
+            }
+            return Prescription(sets: 3, reps: "6-8", rest: 120, notes: "Explosive tempo")
+
+        case .calisthenics:
+            // Bodyweight skill ladder. Lower volume than traditional
+            // strength because the difficulty scales via progression
+            // variants rather than added load.
+            if isCompound {
+                return Prescription(sets: 4, reps: "5-10", rest: 120, notes: "Strict form, full ROM, 1-2 RIR")
+            }
+            return Prescription(sets: 3, reps: "8-15", rest: 90, notes: "Skill-focused, 1-2 RIR")
+
+        case .hyroxConditioning:
+            // Hyrox-style: station work is high-rep, but strength support still
+            // needs recoverable rest so lifting quality is maintained.
+            if isCompound {
+                return Prescription(sets: 4, reps: "15-20", rest: 60, notes: "Station pace, 2 RIR")
+            }
+            return Prescription(sets: 3, reps: "12-15", rest: 45, notes: "Minimal rest, explosive intent")
+
+        case .returnToWorkout:
+            // Gradual ramp. Generator should call this with the matching
+            // phase intensity; the base table here matches Phase 2
+            // (foundation) volume — light-to-moderate, longer rest.
+            if isCompound {
+                return Prescription(sets: 3, reps: "8-12", rest: 120, notes: "3 RIR, re-establish movement quality")
+            }
+            return Prescription(sets: 2, reps: "10-15", rest: 90, notes: "3 RIR, full ROM")
+
+        case .returnToSport:
+            // Legacy decode path — kept so previously-saved programs
+            // still resolve. Use rehabStrength-style prescription.
+            if isCompound {
+                return Prescription(sets: 3, reps: "6-10", rest: 120, notes: "Controlled tempo, pain-free range")
+            }
+            return Prescription(sets: 3, reps: "10-12", rest: 90, notes: "Progressive loading")
         }
     }
 
@@ -580,20 +636,22 @@ enum WorkoutEngine {
         intensity: Intensity
     ) -> Prescription {
         switch intensity {
+        // Intensity scales volume only — rest stays adequate at every level
+        // because cutting rest reduces per-set reps and hypertrophy.
         case .light:
             return Prescription(
-                sets: max(1, base.sets - 1),
+                sets: max(2, base.sets - 1),
                 reps: base.reps,
-                rest: base.rest + 30,
+                rest: base.rest,
                 notes: base.notes
             )
         case .moderate:
             return base
         case .high:
             return Prescription(
-                sets: base.sets + 1,
+                sets: min(5, base.sets + 1),
                 reps: base.reps,
-                rest: max(30, base.rest - 15),
+                rest: base.rest,
                 notes: base.notes
             )
         }

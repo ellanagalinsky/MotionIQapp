@@ -1,60 +1,40 @@
 import SwiftUI
 
+/// Program type. The options are `Goal.programOptions`, unchanged.
 struct GoalSelectionView: View {
     @Binding var selection: Goal?
-    
-    private let columns = [
-        GridItem(.flexible(), spacing: DesignSystem.Spacing.small),
-        GridItem(.flexible(), spacing: DesignSystem.Spacing.small)
-    ]
-    
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.large) {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                    Text("What's your main goal?")
-                        .font(DesignSystem.Typography.title)
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-                    
-                    Text("This determines your rep ranges, volume, and progression")
-                        .font(DesignSystem.Typography.callout)
-                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-                }
-                .padding(.horizontal, DesignSystem.Spacing.medium)
-                
-                LazyVGrid(columns: columns, spacing: DesignSystem.Spacing.small) {
-                    ForEach(Goal.allCases) { goal in
-                        let isSelected = selection == goal
-                        
-                        Button {
-                            withAnimation(DesignSystem.Animation.quick) {
-                                selection = goal
-                            }
-                        } label: {
-                            VStack(spacing: DesignSystem.Spacing.xs) {
-                                Image(systemName: goal.icon)
-                                    .font(.title2)
-                                    .foregroundStyle(isSelected ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.accent)
-                                
-                                Text(goal.displayName)
-                                    .font(DesignSystem.Typography.headline)
-                                    .foregroundStyle(isSelected ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.textPrimary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(DesignSystem.Spacing.large)
-                            .background(isSelected ? DesignSystem.Colors.accent : DesignSystem.Colors.card)
-                            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.large, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: DesignSystem.Radius.large, style: .continuous)
-                                    .stroke(isSelected ? Color.clear : DesignSystem.Colors.border, lineWidth: 0.5)
-                            )
+            VStack(alignment: .leading, spacing: MIQSpacing.lg) {
+                MIQFlowHeader(
+                    eyebrow: "Your program",
+                    title: "What are you training for?",
+                    subtitle: "This sets your rep ranges, volume and how fast the program progresses."
+                )
+
+                VStack(spacing: MIQSpacing.xs) {
+                    ForEach(Goal.programOptions) { goal in
+                        MIQChoiceCard(
+                            icon: goal.icon,
+                            title: goal.displayName,
+                            subtitle: goal.description,
+                            isSelected: selection == goal
+                        ) {
+                            withAnimation(DesignSystem.Animation.quick) { selection = goal }
                         }
-                        .buttonStyle(ScaleButtonStyle())
                     }
                 }
-                .padding(.horizontal, DesignSystem.Spacing.medium)
             }
-            .padding(.vertical, DesignSystem.Spacing.large)
+            .padding(.horizontal, MIQSpacing.lg)
+            .padding(.top, MIQSpacing.md)
+            .padding(.bottom, MIQSpacing.xl)
         }
     }
+}
+
+#Preview {
+    GoalSelectionView(selection: .constant(.rehabStrength))
+        .background(Color.miqBackground)
+        .preferredColorScheme(.dark)
 }

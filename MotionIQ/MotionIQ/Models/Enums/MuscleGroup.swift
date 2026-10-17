@@ -150,7 +150,11 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable, Hashable {
     /// "Gastrocnemius", "VMO (Quadriceps)" etc. This provides the canonical
     /// grouping so exercises can link to the enum.
     static func from(_ rawMuscle: String) -> MuscleGroup? {
-        let key = rawMuscle.lowercased().trimmingCharacters(in: .whitespaces)
+        // Catalog rows use snake_case ("erector_spinae", "gluteus_medius");
+        // the maps below are keyed with spaces. Normalise before lookup.
+        let key = rawMuscle.lowercased()
+            .replacingOccurrences(of: "_", with: " ")
+            .trimmingCharacters(in: .whitespaces)
         
         // Direct matches
         if let direct = directMap[key] { return direct }
@@ -232,5 +236,25 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable, Hashable {
         ("cervical", .neck),
         ("lumbar", .lowerBack),
         ("spinal", .lowerBack),
+        // Catalog secondary_muscles vocabulary (2026-09-25) — order matters,
+        // first match wins.
+        ("erector", .lowerBack), ("multifidus", .lowerBack), ("quadratus lumborum", .lowerBack),
+        ("abdominis", .core), ("pelvic floor", .core), ("diaphragm", .core), ("intercostal", .core),
+        ("neck flexor", .neck), ("longus", .neck), ("scalene", .neck),
+        ("sternocleido", .neck), ("suboccipital", .neck), ("levator", .traps),
+        ("rhomboid", .rhomboids), ("serratus", .shoulders),
+        ("rotator", .rotatorCuff), ("teres", .rotatorCuff), ("supraspinatus", .rotatorCuff),
+        ("infraspinatus", .rotatorCuff), ("subscapularis", .rotatorCuff), ("posterior capsule", .rotatorCuff),
+        ("latissimus", .lats),
+        ("brachioradialis", .forearms), ("forearm", .forearms), ("wrist", .forearms),
+        ("anconeus", .triceps), ("brachialis", .biceps),
+        ("tibialis", .tibialis), ("peroneal", .tibialis), ("peroneus", .tibialis),
+        ("soleus", .calves), ("gastroc", .calves), ("calf", .calves),
+        ("foot", .calves), ("plantar", .calves), ("ankle", .calves),
+        ("tensor fasciae", .abductors), ("abductor", .abductors),
+        ("adductor", .adductors), ("gracilis", .adductors),
+        ("vastus", .quadriceps), ("rectus femoris", .hipFlexors),
+        ("psoas", .hipFlexors), ("hip flexor", .hipFlexors), ("hip external", .hipFlexors),
+        ("piriformis", .glutes), ("hip capsule", .glutes),
     ]
 }

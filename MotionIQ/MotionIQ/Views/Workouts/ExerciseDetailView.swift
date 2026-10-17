@@ -33,7 +33,7 @@ struct ExerciseDetailView: View {
 
                 // Video
                 if let url = URL(string: exercise.videoURL), !exercise.videoURL.isEmpty {
-                    VideoPlayer(player: AVPlayer(url: url))
+                    LoopingVideoView(url: url)
                         .frame(height: 220)
                         .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.large, style: .continuous))
                         .overlay(
@@ -166,8 +166,12 @@ struct ExerciseDetailView: View {
                         }
                     }
                 }
+
+                // Not medical advice, and a clear stop rule for every exercise
+                ClinicalNotice(text: ClinicalNotice.exerciseStopRule)
             }
             .padding(DesignSystem.Spacing.medium)
+            .padding(.bottom, 96)  // clears the floating tab bar so the last card can be read
         }
         .scrollContentBackground(.hidden)
         .navigationTitle(exercise.name)

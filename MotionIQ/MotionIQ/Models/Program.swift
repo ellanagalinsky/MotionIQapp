@@ -60,7 +60,7 @@ struct ProgressionScheme: Codable, Equatable, Hashable {
     init(
         type: ProgressionType = .linear,
         weeklyVolumeIncrease: Double = 5.0,
-        deloadFrequency: Int = 4
+        deloadFrequency: Int = 6
     ) {
         self.type = type
         self.weeklyVolumeIncrease = weeklyVolumeIncrease
@@ -85,8 +85,8 @@ enum ProgressionType: String, Codable, CaseIterable, Identifiable, Hashable {
     
     var description: String {
         switch self {
-        case .linear: "Gradually increase weight/volume each week"
-        case .undulating: "Vary intensity throughout the week"
+        case .linear: "Double progression: fill the rep range, then add load; sets build over the block"
+        case .undulating: "Vary load and reps across the week"
         case .block: "Focus on one quality per training block"
         }
     }

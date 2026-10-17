@@ -24,15 +24,23 @@ struct WorkoutDetailWithNotesView: View {
                     workoutHeader
                         .padding(.bottom, MIQSpacing.xl)
 
-                    // Exercise list
+                    // Exercise list — render-time split-focus filter so
+                    // stale workouts (built before split-aware filter) don't
+                    // show wrong exercises here even if the AppState heal
+                    // hasn't run yet. Belt-and-suspenders correctness.
                     VStack(spacing: MIQSpacing.md) {
-                        ForEach(Array(workout.exercises.sorted(by: { $0.order < $1.order }).enumerated()), id: \.element.id) { index, exercise in
+                        ForEach(Array(displayedExercises.enumerated()), id: \.element.id) { index, exercise in
                             exerciseCard(exercise: exercise, index: index + 1)
                         }
                     }
 
+                    // Clinical coaching card — three-tab cue set generated
+                    // from injury × phase × experience by ClinicalCoachingEngine.
+                    coachingCard
+                        .padding(.top, MIQSpacing.lg)
+
                     // Start workout button
-                    PrimaryButton(title: "Start Workout", icon: "play.fill") {
+                    MIQButton(title: "Start Workout", style: .primary) {
                         showActiveWorkout = true
                     }
                     .padding(.top, MIQSpacing.xl)
@@ -59,15 +67,19 @@ struct WorkoutDetailWithNotesView: View {
             }
         }
         .navigationDestination(isPresented: $showActiveWorkout) {
-            ActiveWorkoutView(items: workout.exercises.map { we in
-                WorkoutItem(
-                    id: we.id,
-                    exercise: we.exercise,
-                    sets: we.sets,
-                    reps: we.reps,
-                    reason: we.notes ?? ""
-                )
-            })
+            ActiveWorkoutView(
+                workout: workout,
+                items: displayedExercises.map { we in
+                    WorkoutItem(
+                        id: we.id,
+                        exercise: we.exercise,
+                        sets: we.sets,
+                        reps: we.reps,
+                        reason: we.notes ?? "",
+                        prescribedWeightLbs: we.prescribedWeightLbs
+                    )
+                }
+            )
         }
     }
 
@@ -106,6 +118,79 @@ struct WorkoutDetailWithNotesView: View {
 
     // MARK: - Exercise Card
 
+    /// Exercises filtered by the workout's split focus, sorted by order.
+    /// Strips out any exercises that leaked into the wrong split (e.g.
+    /// upper-body push exercises in a Lower Body session). This is the
+    /// render-time safety net — `AppState.repairStaleSplitWorkouts()`
+    /// also runs to mutate the underlying data, but this filter ensures
+    /// the user never sees a mismatched exercise even if the heal hasn't
+    /// run yet.
+    private var displayedExercises: [WorkoutExercise] {
+        let focus = SplitFocus.fromWorkoutName(workout.name)
+        let sorted = appState.visibleExercises(in: workout).sorted { $0.order < $1.order }
+        guard focus != .general else { return sorted }
+        return sorted.filter {
+            WorkoutGenerator.matchesSplitFocus($0.exercise, focus: focus)
+        }
+    }
+
+    /// Aggregated clinical coaching card for this session. Walks all
+    /// exercises in the workout, runs them through ClinicalCoachingEngine
+    /// with the user's injuries and current rehab phase, and dedupes the
+    /// resulting medical / rehab / performance cue arrays.
+    private var coachingCard: some View {
+        let injuries = appState.selectedInjuries
+        let phase = RehabPhaseEngine.worstPhase(across: injuries)
+        let level = appState.currentUser?.experienceLevel ?? .intermediate
+
+        var combined = CoachingCueSet(medical: [], rehab: [], performance: [])
+        for entry in workout.exercises {
+            let set = ClinicalCoachingEngine.cues(
+                for: entry.exercise,
+                injuries: injuries,
+                rehabPhase: phase,
+                experienceLevel: level
+            )
+            combined.medical.append(contentsOf: set.medical)
+            combined.rehab.append(contentsOf: set.rehab)
+            combined.performance.append(contentsOf: set.performance)
+        }
+        // Deduplicate while preserving order
+        combined.medical = uniqued(combined.medical)
+        combined.rehab = uniqued(combined.rehab)
+        combined.performance = uniqued(combined.performance)
+
+        return MIQCoachingCard(cues: combined)
+    }
+
+    /// Order-preserving deduplication helper.
+    private func uniqued(_ items: [String]) -> [String] {
+        var seen = Set<String>()
+        return items.filter { seen.insert($0).inserted }
+    }
+
+    /// Small arrow + label badge showing the user's recent progression
+    /// direction on this exercise. Drawn from `AppState.strengthProfile`.
+    /// Hidden for exercises with no history (avoids "→" on every new lift).
+    @ViewBuilder
+    private func trendIndicator(for exercise: Exercise) -> some View {
+        let trend = appState.strengthProfile.trend(for: exercise.id)
+        if trend != .unknown {
+            let color: Color = {
+                switch trend {
+                case .up:      DesignSystem.Colors.success
+                case .down:    DesignSystem.Colors.error
+                case .stable:  DesignSystem.Colors.textTertiary
+                case .unknown: DesignSystem.Colors.textTertiary
+                }
+            }()
+            Image(systemName: trend.icon)
+                .font(.system(size: 10, weight: .heavy))
+                .foregroundStyle(color)
+                .accessibilityLabel("Progression trend \(trend)")
+        }
+    }
+
     private func exerciseCard(exercise: WorkoutExercise, index: Int) -> some View {
         VStack(alignment: .leading, spacing: MIQSpacing.md) {
             // Exercise info
@@ -117,21 +202,43 @@ struct WorkoutDetailWithNotesView: View {
                     .background(Circle().fill(DesignSystem.Colors.surface))
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(exercise.exercise.name.uppercased())
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-                        .tracking(0.3)
+                    HStack(spacing: MIQSpacing.xs) {
+                        Text(exercise.exercise.name.uppercased())
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(DesignSystem.Colors.textPrimary)
+                            .tracking(0.3)
+
+                        // Progression trend (↑ → ↓) sourced from the
+                        // user's strength profile across all programs.
+                        trendIndicator(for: exercise.exercise)
+                    }
 
                     HStack(spacing: MIQSpacing.md) {
                         Text("\(exercise.sets) SETS")
                         Text("\u{00D7}")
                         Text(exercise.reps)
+                        if let rpe = exercise.targetRPE {
+                            Text("\u{00B7}")
+                            Text("RPE \(rpe)")
+                                .foregroundStyle(rpeColor(rpe))
+                        }
                         Text("\u{00B7}")
                         Text("\(exercise.restSeconds)s REST")
                     }
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(DesignSystem.Colors.textTertiary)
                     .tracking(0.5)
+
+                    if let tempo = exercise.tempo {
+                        HStack(spacing: MIQSpacing.xs) {
+                            Image(systemName: "metronome")
+                                .font(.system(size: 8, weight: .medium))
+                            Text(tempo.uppercased())
+                                .font(.system(size: 9, weight: .semibold))
+                                .tracking(0.3)
+                        }
+                        .foregroundStyle(DesignSystem.Colors.textTertiary.opacity(0.8))
+                    }
 
                     // Movement tags
                     HStack(spacing: MIQSpacing.xs) {
@@ -159,6 +266,21 @@ struct WorkoutDetailWithNotesView: View {
 
                 Spacer()
             }
+
+            // Recommended load lives on its own line — inside the meta row it
+            // forced every token to wrap character-by-character.
+            if let weight = exercise.prescribedWeightLbs {
+                Label("Recommended load: \(appState.weightUnit.format(lbs: weight))", systemImage: "scalemass.fill")
+                    .font(DesignSystem.Typography.caption.weight(.semibold))
+                    .foregroundStyle(DesignSystem.Colors.accent)
+            } else if appState.strengthProfile.exerciseAcceptsWeight(exercise.exercise),
+               !exercise.exercise.isRehab {
+                Label("Log the weight you use — the next session gets a recommended load", systemImage: "scalemass")
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+            }
+
+            PainReportButton(exercise: exercise.exercise)
 
             // Notes section
             if editingNoteId == exercise.id {
@@ -224,6 +346,15 @@ struct WorkoutDetailWithNotesView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    // RPE 1–4 easy (green), 5–7 moderate (yellow), 8–10 hard (red)
+    private func rpeColor(_ rpe: Int) -> Color {
+        switch rpe {
+        case ...4: return DesignSystem.Colors.success
+        case 5...7: return DesignSystem.Colors.warning
+        default:   return DesignSystem.Colors.error
+        }
     }
 
     private func noteEditor(exerciseId: UUID) -> some View {

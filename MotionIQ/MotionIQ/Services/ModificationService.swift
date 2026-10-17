@@ -80,10 +80,9 @@ struct ModificationService {
         // Build lookup: base exercise ID → [modification rules]
         let rulesByBase = Dictionary(grouping: modifications, by: \.baseExerciseId)
 
-        // Build lookup: exercise ID string → Exercise
-        let exerciseByID = Dictionary(
-            uniqueKeysWithValues: allExercises.map { ($0.id.uuidString.lowercased(), $0) }
-        )
+        // Build lookup: exercise ID string → Exercise. Duplicate ids exist in the
+        // catalog, so the first row wins rather than trapping on a duplicate key.
+        let exerciseByID = Dictionary(allExercises.map { ($0.id.uuidString.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
 
         var usedIDs = safeExerciseIDs
         var result: [Substitution] = []

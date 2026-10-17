@@ -2,66 +2,69 @@ import SwiftUI
 
 struct WelcomeStepView: View {
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             Spacer()
 
-            // Hero icon
-            Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 64, weight: .ultraLight))
-                .foregroundStyle(DesignSystem.Colors.accent)
-                .padding(.bottom, MIQSpacing.xxxl)
+            // Wordmark
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.miqAccent)
+                    .frame(width: 28, height: 28)
+                    .overlay(
+                        Image(systemName: "figure.strengthtraining.traditional")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Color(hex: "06110E"))
+                    )
+                Text("MotionIQ")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.miqTextPrimary)
+            }
+            .padding(.bottom, MIQSpacing.xl)
 
-            // Title
-            Text("MOTIONIQ")
-                .font(.system(size: 36, weight: .black))
-                .foregroundStyle(DesignSystem.Colors.textPrimary)
-                .tracking(4)
+            Text("Train hard.\nAround what hurts.")
+                .font(.system(size: 46, weight: .heavy, design: .rounded))
+                .foregroundStyle(Color.miqTextPrimary)
+                .lineSpacing(-2)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, MIQSpacing.md)
 
-            // Tagline
-            Text("Train smarter. Move better.")
-                .font(DesignSystem.Typography.body)
-                .foregroundStyle(DesignSystem.Colors.textSecondary)
-                .padding(.bottom, MIQSpacing.xs)
-
-            Text("Adaptive programs built around your body.")
-                .font(DesignSystem.Typography.body)
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
+            Text("Tell us where you're injured. Every workout is built to protect it, and checks in on it as you go.")
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(Color.miqTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Spacer()
 
-            // Feature row
-            HStack(spacing: MIQSpacing.xl) {
-                FeatureLabel(icon: "brain.head.profile", text: "ADAPTIVE")
-                FeatureLabel(icon: "bandage", text: "INJURY-SAFE")
-                FeatureLabel(icon: "chart.line.uptrend.xyaxis", text: "PROGRESSIVE")
+            HStack(spacing: MIQSpacing.lg) {
+                Highlight(value: "500+", label: "exercises")
+                Highlight(value: "255", label: "injury profiles")
+                Highlight(value: "Daily", label: "check-ins")
             }
-            .padding(.bottom, MIQSpacing.xxl)
-
-            Spacer()
+            .padding(.bottom, MIQSpacing.lg)
         }
-        .padding(.horizontal, DesignSystem.Spacing.large)
+        .padding(.horizontal, MIQSpacing.lg)
     }
 }
 
-private struct FeatureLabel: View {
-    let icon: String
-    let text: String
+private struct Highlight: View {
+    let value: String
+    let label: String
 
     var body: some View {
-        VStack(spacing: MIQSpacing.sm) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .light))
-                .foregroundStyle(DesignSystem.Colors.accent)
-            Text(text)
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 22, weight: .heavy, design: .rounded))
+                .foregroundStyle(Color.miqAccent)
+            Text(label.uppercased())
+                .font(.miqEyebrow)
                 .tracking(1)
+                .foregroundStyle(Color.miqTextTertiary)
         }
     }
 }
 
 #Preview {
     WelcomeStepView()
-        .background(DesignSystem.Colors.background)
+        .background(Color.miqBackground)
+        .preferredColorScheme(.dark)
 }

@@ -1,12 +1,27 @@
 # Xcode
 DerivedData/
 build/
+*.xcuserstate
+xcuserdata/
 
 # macOS
 .DS_Store
+**/.DS_Store
 
 # Swift Package Manager
 .build/
 
 # Env files (IMPORTANT)
 .env
+
+# Node / Supabase CLI
+node_modules/
+
+# JetBrains
+.idea/
+# Generated media and scratch output from the exercise-video pipeline
+tools/exercise-videos/work/
+__pycache__/
+*.pyc
+# Per-machine Claude Code settings
+.claude/settings.local.json

@@ -1,0 +1,183 @@
+# MotionIQ – what stands between the app and the App Store
+
+Audit date: 2026-10-13. Based on the Xcode project, the Swift code (131 files),
+the Supabase project (tables, policies, edge functions) and Apple's current
+review guidelines. Items are grouped by what happens if you skip them.
+
+Legend: **[Reject]** App Review or App Store Connect will refuse it ·
+**[Broken]** a feature silently does nothing today · **[Users]** will bite at
+100+ users · **[Polish]** worth doing, not required.
+
+---
+
+## 1. Must fix before submitting
+
+- [ ] **App icon [Reject]** – the AppIcon set in `Assets.xcassets` is empty.
+      Needs one 1024×1024 PNG (no transparency, no rounded corners).
+- [ ] **Placeholder Settings rows [Reject]** – Notifications "On", Help &
+      Support and Privacy Policy in Profile → Settings do nothing when
+      tapped. Apple rejects visible controls that don't work (guideline 2.1).
+      Wire each one or remove it. Privacy Policy must open your hosted
+      policy; Help & Support can open a mailto: link. (Units is done: it
+      flips between pounds and kilograms, remembered on the device, and
+      every load on the workout screens converts. Loads stay in pounds in
+      the database.)
+- [ ] **"Video Coming Soon" on 1,152 of 1,153 exercises [Reject]** – only one
+      exercise has an approved clip. Hide the media block when there is no
+      video (or show the anatomy image) rather than shipping placeholder text.
+- [ ] **Privacy policy [Reject]** – none exists. Required as a URL in App Store
+      Connect and reachable in-app, because the app collects email, name and
+      health data (injuries, pain scores). The policy must say so. (AI is
+      switched off for v1, so nothing goes to OpenAI; add that paragraph
+      when you turn `AIFeatures.enabled` on.)
+- [x] **Health disclaimer** – done 2026-10-15. The injury step ends with a
+      "not medical advice, see a clinician for sharp pain, numbness, swelling
+      or an unassessed injury" notice; every exercise detail ends with the
+      stop rule (pain above 3/10 or worse next morning, pain-free range
+      only). Injuries the catalog flags `requires_physician`, or whose
+      answers are red flags (numbness/tingling, giving way, severe pain),
+      show "See a clinician before training this" on the entry sheet and on
+      the summary card (`Injury.needsClinician`).
+- [x] **Privacy manifest** – `MotionIQ/PrivacyInfo.xcprivacy` added
+      2026-10-15: no tracking; collects name, email, user ID, health
+      (injuries, pain, check-ins) and fitness (programs, logged sets), all
+      linked to the user, app-functionality only; UserDefaults reason
+      `CA92.1`. Verified present in the built bundle.
+- [x] **Export compliance** – `ITSAppUsesNonExemptEncryption = NO` is in
+      `Info.plist` (2026-10-15).
+- [ ] **Devices and orientation** – the target currently claims iPhone, iPad
+      and Apple Vision, with landscape enabled. Every claimed device needs
+      screenshots and working layouts. Recommendation for v1: iPhone only
+      (`TARGETED_DEVICE_FAMILY = 1`), portrait only.
+- [ ] **Email delivery [Reject risk + Users]** – Supabase's built-in mailer is
+      dev-only (a couple of emails per hour, sender shows as Supabase). App
+      Review creating an account could simply never get the confirmation.
+      Configure custom SMTP (Resend free tier is enough), reword the templates
+      to MotionIQ, and raise the auth email rate limit.
+- [x] **Redirect URLs** – `motioniq://auth/callback` and
+      `motioniq://auth/reset-password` added under Authentication → URL
+      Configuration on 2026-10-15. Confirmation and reset links now open
+      the app. (Site URL is still `http://localhost:3000`; set it to your
+      website once there is one, it is only the fallback.)
+- [ ] **Demo account for review** – reviewers need a confirmed login. Create
+      one, note it in App Review Information. Guest mode helps but is not a
+      substitute.
+- [x] **Five remaining crash sites** – fixed 2026-10-14. Every
+      `Dictionary(uniqueKeysWithValues:)` in the program builder, prehab
+      selector and AI classifier now tolerates duplicate keys.
+
+## 2. Backend mismatches (resolved 2026-10-14)
+
+- [x] **Functions the app calls are all deployed** – `adaptNextWorkout` and
+      `generateStrengthExercises` deployed; `generateWorkout`,
+      `generateRehabWorkout` and `analyzeMovement` redeployed. The one that
+      never existed (`generateRehabExercises`) was invented-rehab-exercise AI;
+      its callers were removed, so rehab and prehab days use catalog rows
+      only (they carry the contraindication data the safety filter needs).
+- [x] **Tables** – `clinical_contraindications` now exists (empty = the
+      app's built-in rules apply; add rows in the dashboard to override).
+      Correction to the audit: prehab and rehab rows were already read from
+      `exercises` via `is_prehab` / `is_rehab`; only the clinical table was
+      missing.
+- [x] **One rehab engine** – the app now calls `apply_progression` for each
+      active injury after every completed workout and every daily check-in,
+      and adopts the phase the server sets. `evaluate_progression` v2 reads
+      the check-in (pain today, "full range of motion?") as well as exercise
+      logs, so a flare can regress a phase and a confirmed full range can
+      unlock the next one. Verified with a rolled-back scenario test:
+      advance → hold (no ROM) → advance (ROM confirmed) → regress (flare).
+- [x] **Open functions closed** – all five OpenAI functions require a
+      signed-in user's token (JWT verification on, plus a user check inside).
+      Verified: calls with the public key alone get 401.
+- [x] **AI cache** – rebuilt to the shape the app reads (it never matched
+      before, so the cache was dead), writes happen only inside
+      `analyzeMovement` with the service role, keyed by a hash of the prompt.
+- [x] **AI switched off on purpose (2026-10-15)** – `AIFeatures.enabled =
+      false` in `Services/AIFeatures.swift` gates every OpenAI call (program
+      generation, strength augmenter, contraindication classifier, next-
+      workout adaptation), so the app never even attempts the network and
+      the on-device generator is the product. When the OpenAI balance is
+      funded and has a spend limit, flip the one flag.
+- [x] **Stale config** – `testFunction` removed from `supabase/config.toml`;
+      `analyzeMovement` marked `verify_jwt = true`.
+- [ ] **Leaked-password protection** – one toggle under Authentication →
+      Settings; turn it on.
+- [x] **Flare-ups from the workout screen (2026-10-14)** – finishing a
+      workout now asks "Did anything flare up?"; the chosen exercises get a
+      pain score and an injury. The flare is remembered with the exercise's
+      primary and secondary muscles. For 14 days the programme keeps out that
+      exercise, *strength* work sharing its primary muscles, and anything
+      contraindicated for the injury; rehab and prehab exercises keep going,
+      so a rehab day is never emptied. Scheduled workouts in the current and
+      next week are rewritten (a safe stand-in from the modification rules,
+      or the exercise is dropped), and new programmes skip them too. Home
+      shows a banner with "End early".
+- [x] **Exercise logs now reach the server** – the app was writing columns
+      that don't exist, so no session ever landed in `user_exercise_logs`
+      and the rehab rules had nothing to count. Logs are written per
+      exercise with the catalog's text id, pain during and the injury; the
+      database trigger maintains `user_strength_profile` from them, so the
+      app's duplicate profile write was removed and its read mapped to the
+      real columns.
+
+## 3. Before 100+ real users
+
+- [ ] **Supabase plan** – free projects pause after a week without traffic
+      and have no backups. Pro ($25/month) before real health data lives there.
+- [x] **Exercise catalog download** – done 2026-10-15. The fetch now names
+      the 28 columns the app decodes (no more `pose_spec`, `video_prompt`,
+      `video_qa`), and `ExerciseCache` keeps the last good catalog in
+      Application Support (~340 KB). On launch the cached catalog shows at
+      once, the network refreshes it in the background, and if Supabase is
+      unreachable the cache stays instead of the offline-seed error.
+- [ ] **Remaining old-style screens** – Home, Programs, Workout, Body tab and
+      the program-builder chrome still use the previous layout; only the
+      first-run flow, check-in and profile pieces are in the new design.
+- [ ] **Accessibility** – 2 accessibility labels in the whole app; icon-only
+      buttons (back chevrons, tab bar) are unlabeled for VoiceOver, and fixed
+      font sizes ignore Dynamic Type. Not a rejection reason, but cheap to fix.
+- [ ] **Crash and error reporting** – none. At 100 users you won't hear
+      about crashes otherwise (Firebase Crashlytics or Sentry, free tiers).
+- [ ] **Tests** – the test targets are Xcode templates. A handful of tests
+      around program building and injury filtering would catch the
+      duplicate-id class of crash.
+- [ ] **Logging** – 71 `print` calls including a connectivity probe on every
+      launch; fine for now, move to `Logger` before you rely on logs.
+
+## 4. App Store Connect setup (no code)
+
+- [ ] Apple Developer Program membership active (team `9P72GV67GH` is in
+      the project, so this is likely done).
+- [ ] App record: bundle id `com.MotionIQ.MotionIQ`, check the name
+      "MotionIQ" is available and not trademarked by another fitness app.
+- [ ] Category Health & Fitness; age-rating questionnaire (expect 12+
+      because of "medical/treatment information").
+- [ ] Screenshots: 6.9-inch iPhone set required (plus 13-inch iPad if you
+      keep iPad support). Description, keywords, subtitle, support URL,
+      marketing URL (optional), privacy policy URL.
+- [ ] App Privacy ("nutrition label"): Contact info (name, email), Health &
+      Fitness (injuries, pain, workouts), Identifiers (user id), all linked to
+      the user, used for app functionality.
+- [ ] App Review Information: demo account, and a note explaining that
+      programs adapt around user-entered injuries and that the app is not a
+      medical device.
+- [ ] TestFlight with a few real phones before public release.
+
+## 5. Repo hygiene
+
+- [ ] 313 uncommitted paths. Commit the redesign, auth, deletion and
+      migrations work.
+- [ ] `UserInterfaceState.xcuserstate` and `.DS_Store` are tracked despite
+      `.gitignore`; run `git rm --cached` on them.
+- [ ] Database changes are saved as SQL under `supabase/migrations/`; keep
+      doing that for every dashboard change.
+
+---
+
+### Suggested order
+
+1. Icon, the three placeholder rows, "Coming Soon", privacy policy page,
+   iPhone-only portrait – half a day.
+2. SMTP, demo account, leaked-password toggle – an hour in the Supabase
+   dashboard.
+3. App Store Connect metadata and TestFlight.

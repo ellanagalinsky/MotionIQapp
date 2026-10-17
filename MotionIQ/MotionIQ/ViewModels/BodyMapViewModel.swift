@@ -10,8 +10,9 @@ class BodyMapViewModel {
     /// All exercises — injected from AppState (Supabase-backed).
     var allExercises: [Exercise] = []
     
-    /// Catalog of all known injuries loaded from injury profiles.
-    let allInjuries: [Injury] = InjuryDataLoader.load()
+    /// Legacy catalog property. Supabase is now the source of truth for
+    /// injuries — kept empty so any straggler caller stays in bounds.
+    let allInjuries: [Injury] = []
     
     var injuredPartsMap: [BodyPart: Severity] {
         var map: [BodyPart: Severity] = [:]

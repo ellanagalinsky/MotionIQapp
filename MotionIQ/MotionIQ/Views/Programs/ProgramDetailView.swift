@@ -2,13 +2,25 @@ import SwiftUI
 
 struct ProgramDetailView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
     let program: Program
     @State private var selectedWeek: Int
     @State private var showCustomBuilder = false
+    @State private var editingWorkout: Workout?
+    @State private var confirmCancel = false
 
     init(program: Program) {
         self.program = program
         _selectedWeek = State(initialValue: program.currentWeek)
+    }
+
+    /// Live ProgramViewModel for write-back. Created on-demand because
+    /// ProgramDetailView is a value type that takes program by value;
+    /// mutations route through the model to update AppState.programs.
+    private var programVM: ProgramViewModel {
+        let vm = ProgramViewModel()
+        vm.bind(to: appState)
+        return vm
     }
 
     var body: some View {
@@ -27,9 +39,31 @@ struct ProgramDetailView: View {
                 weekWorkouts
 
                 // Create custom workout button
-                PrimaryButton(title: "Create Custom Workout", icon: "plus") {
+                MIQButton(title: "Create Custom Workout", style: .primary) {
                     showCustomBuilder = true
                 }
+                .padding(.horizontal, MIQSpacing.lg)
+
+                // Cancel-program action — destructive, with confirmation
+                Button(role: .destructive) {
+                    confirmCancel = true
+                } label: {
+                    HStack {
+                        Image(systemName: "xmark.circle")
+                            .font(.system(size: 13, weight: .bold))
+                        Text("CANCEL PROGRAM")
+                            .font(.system(size: 12, weight: .heavy))
+                            .tracking(1)
+                    }
+                    .foregroundStyle(DesignSystem.Colors.error)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.medium, style: .continuous)
+                            .stroke(DesignSystem.Colors.error.opacity(0.4), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
                 .padding(.horizontal, MIQSpacing.lg)
 
                 Spacer().frame(height: MIQSpacing.xxl)
@@ -51,6 +85,28 @@ struct ProgramDetailView: View {
                 programId: program.id
             )
             .environment(appState)
+        }
+        .sheet(item: $editingWorkout) { workout in
+            WorkoutEditSheet(workout: workout, programID: program.id)
+                .environment(appState)
+        }
+        .alert("Cancel program?", isPresented: $confirmCancel) {
+            Button("Cancel program", role: .destructive) {
+                programVM.cancelProgram(program)
+                dismiss()
+            }
+            Button("Delete forever", role: .destructive) {
+                programVM.deleteProgram(program)
+                dismiss()
+            }
+            Button("Keep training", role: .cancel) { }
+        } message: {
+            Text("\"\(program.name)\" will be moved to past programs.")
+        }
+        .onAppear {
+            // Repair any stale workouts that have exercises from the
+            // wrong split (legacy data from before split-aware filter).
+            appState.repairStaleSplitWorkouts()
         }
     }
 
@@ -218,10 +274,33 @@ struct ProgramDetailView: View {
                 .padding(.horizontal, MIQSpacing.lg)
             } else {
                 ForEach(workouts) { workout in
-                    NavigationLink(value: workout) {
-                        workoutDayCard(workout: workout)
+                    HStack(spacing: 0) {
+                        NavigationLink(value: workout) {
+                            workoutDayCard(workout: workout)
+                        }
+                        .buttonStyle(.plain)
+
+                        Menu {
+                            Button {
+                                editingWorkout = workout
+                            } label: {
+                                Label("Edit exercises", systemImage: "slider.horizontal.3")
+                            }
+                            Button(role: .destructive) {
+                                programVM.removeWorkout(workout, from: program.id)
+                            } label: {
+                                Label("Remove workout", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .font(.system(size: 18))
+                                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                                .padding(.leading, MIQSpacing.sm)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .frame(width: 36)
                     }
-                    .buttonStyle(.plain)
                     .padding(.horizontal, MIQSpacing.lg)
                 }
             }
@@ -267,7 +346,7 @@ struct ProgramDetailView: View {
 
             // Exercise preview
             VStack(alignment: .leading, spacing: MIQSpacing.xs) {
-                ForEach(Array(workout.exercises.prefix(4).enumerated()), id: \.element.id) { idx, ex in
+                ForEach(Array(appState.visibleExercises(in: workout).prefix(4).enumerated()), id: \.element.id) { idx, ex in
                     HStack(spacing: MIQSpacing.sm) {
                         Text("\(idx + 1)")
                             .font(.system(size: 9, weight: .bold))

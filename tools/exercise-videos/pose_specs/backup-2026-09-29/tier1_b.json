@@ -1,0 +1,784 @@
+{
+  "EX0065": {
+    "camera": "three_quarter",
+    "equipment": "A decline weight bench tilted about 20 degrees so the head end is lower than the hip end, with padded leg rollers at the high end and upright bar supports at the head end. A loaded Olympic barbell. The athlete lies on their back with the head at the low end and the lower legs hooked under the padded rollers.",
+    "start_pose": "Lying face up on the decline bench with the head lower than the hips. Head, upper back and buttocks in contact with the bench. Knees bent over the top of the bench with the shins and ankles locked under the padded leg rollers. Arms straight, holding the barbell directly above the shoulders. Hands slightly wider than shoulder-width, palms facing toward the feet, wrists straight above the elbows. Shoulder blades squeezed together against the bench.",
+    "end_pose": "Lying face up on the decline bench in the same position, with the barbell lowered until it lightly touches the lower chest at the bottom of the breastbone. Elbows bent and tucked about 45 degrees out from the sides of the torso, not flared straight out. Forearms vertical, wrists directly above the elbows. Legs still locked under the rollers, buttocks and upper back on the bench.",
+    "motion": "The athlete lowers the barbell under control over two seconds to touch the lower chest with the elbows at 45 degrees from the torso, then presses it back up until the arms are straight above the shoulders. The legs, hips and shoulders do not move.",
+    "avoid": "flat or inclined bench, head higher than hips, feet on the floor, elbows flared straight out to the sides, bar over the neck or face, bent-back wrists, hips lifting off the bench",
+    "mid_pose": "Bar halfway down, about 15 centimetres above the lower chest: elbows bent about 90 degrees and tucked 45 degrees from the torso, forearms vertical, legs locked under the rollers.",
+    "checks": {
+      "start": [
+        "Every visible arm is straight with the barbell held at arm's length directly above the shoulders, not above the face or the stomach"
+      ],
+      "mid": [
+        "Every visible elbow is bent and the barbell is about halfway between the lower chest and arm's length, directly above the lower chest",
+        "Every visible forearm is vertical with the wrist above the elbow"
+      ],
+      "end": [
+        "The barbell is level with the lower chest at the bottom of the breastbone and touching or within two centimetres of it, not over the neck, face or stomach",
+        "Every visible elbow is tucked about 45 degrees from the torso, not flared straight out to the side",
+        "Every visible forearm is vertical with the wrist above the elbow"
+      ],
+      "always": [
+        "The athlete is lying on their back on a bench that slopes downward so the head is lower than the hips",
+        "The lower legs are hooked under padded rollers at the high end of the bench",
+        "The buttocks and upper back are in contact with the bench",
+        "Every visible hand grips the barbell itself, slightly wider than shoulder-width, with the palm facing toward the feet"
+      ]
+    }
+  },
+  "EX0002": {
+    "camera": "side",
+    "equipment": "A loaded Olympic barbell with round plates resting across the front of the shoulders, on top of the front deltoid muscles and close to the base of the throat, in front of the neck. The fingertips hold the bar just outside the shoulders. A squat rack stands behind the athlete.",
+    "start_pose": "Standing fully upright. Feet flat, shoulder-width apart, toes turned slightly out. Hips and knees straight. The barbell rests across the front of the shoulders. Elbows lifted high and pointing straight forward so the upper arms are parallel to the floor, with the fingertips under the bar and palms facing the ceiling. Torso vertical, chest lifted, head level. The bar sits directly above the middle of the foot.",
+    "end_pose": "Bottom of a deep squat. Hips lowered until the hip crease is slightly below the top of the knee, thighs parallel to the floor or just below. Knees bent and pushed forward over the toes, in line with the feet. Heels flat on the floor. Torso very upright, leaning forward no more than about 15 degrees, with the back flat in one straight line from hips to head. Elbows still lifted high and pointing forward with the upper arms parallel to the floor. The bar is still on the front of the shoulders, directly above the middle of the foot.",
+    "motion": "The athlete bends the hips and knees together and lowers straight down over two seconds to thighs parallel while keeping the elbows high and the torso upright, pauses briefly, then stands back up. The barbell travels in a straight vertical line over the middle of the foot. The back stays flat and the heels stay down.",
+    "avoid": "bar on the upper back behind the neck, elbows dropping to point at the floor, rounded upper back, torso leaning far forward, heels lifting, knees caving inward, bar held away from the shoulders in the hands",
+    "mid_pose": "Halfway down: hips and knees bent about 45 degrees, thighs angled halfway between vertical and horizontal, torso almost vertical with a flat back, elbows high and pointing forward, heels flat, bar on the front of the shoulders over the middle of the foot.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The torso is vertical with the barbell above the middle of the foot"
+      ],
+      "mid": [
+        "The knees and hips are both partly bent, clearly between standing and a full squat",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor"
+      ],
+      "end": [
+        "The thighs are parallel to the floor or lower (hip crease at or below knee height)",
+        "The torso is close to upright, leaning forward only slightly",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor"
+      ],
+      "always": [
+        "The barbell is level with the shoulders and in contact with the front of the shoulders, in front of the neck, not across the upper back and not at chest or waist height",
+        "Every visible hand is at shoulder height with the fingers on the barbell itself just outside the shoulder",
+        "Every visible elbow is lifted and points forward, with the upper arm about parallel to the floor"
+      ]
+    }
+  },
+  "EX0037": {
+    "camera": "side",
+    "equipment": "A loaded Olympic barbell with round plates resting across the athlete's upper back on the trapezius muscles, behind the neck, never on the neck itself. Both hands grip the bar just outside the shoulders. A squat rack stands behind the athlete.",
+    "start_pose": "Standing fully upright. Feet flat, hip-width to shoulder-width apart, toes pointing forward. Hips straight, knees very slightly bent and soft. Barbell across the upper back, hands gripping it just outside the shoulders with elbows pointing down. Torso vertical, chest lifted, head level.",
+    "end_pose": "Hip-hinge position. Hips pushed far back behind the heels. Torso leaning forward until it is about 15 to 20 degrees above parallel to the floor. Back flat in one straight line from hips to head, head in line with the spine with eyes looking at the floor a couple of metres ahead. Knees only slightly bent, about 15 degrees, with the shins vertical. Feet flat with the heels down. The barbell is still held firmly on the upper back and sits above the middle of the foot.",
+    "motion": "The athlete pushes the hips straight back and lets the torso tilt forward over three seconds, keeping the knees only slightly bent and the back flat, until the torso is just above parallel to the floor, then drives the hips forward to stand back up. The knees do not bend further during the movement and the bar stays pinned to the upper back.",
+    "avoid": "rounded back, deep knee bend turning it into a squat, bar rolling onto the neck, head craned upward, heels lifting, torso dropping below parallel to the floor, bar held in the hands in front of the body",
+    "mid_pose": "Halfway down: hips pushed back, torso leaning forward about 45 degrees from vertical, knees slightly bent, shins vertical, back flat, bar on the upper back.",
+    "checks": {
+      "start": [
+        "The athlete is standing upright with the torso vertical",
+        "The knees are straight or only very slightly bent"
+      ],
+      "mid": [
+        "The torso leans forward about 45 degrees with the hips pushed back",
+        "The knees are only slightly bent, not in a squat",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The torso is leaning far forward, close to parallel with the floor",
+        "The hips are pushed back behind the heels",
+        "The knees are only slightly bent and the thighs are nowhere near parallel to the floor",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "always": [
+        "The barbell is level with the shoulders and in contact with the back of the shoulders or upper trapezius, behind the neck, not at waist or hip height and not in front of the body",
+        "Every visible hand grips the barbell itself at about shoulder height, just outside the shoulder",
+        "Every visible foot is flat on the floor"
+      ]
+    }
+  },
+  "EX0020": {
+    "_notes": "The catalog lists this as a barbell exercise, so this is the barbell hack squat (bar held behind the legs with straight arms), not the hack squat machine. Feet are flat on the floor rather than heels raised on plates, as the more conservative version. The clip runs from standing (start) to the bottom of the squat (end), matching the other squat specs.",
+    "camera": "side",
+    "equipment": "A loaded Olympic barbell with large round plates held behind the body with straight arms. The hands grip the bar just outside the hips with the palms facing backward, away from the body, so the bar hangs behind the thighs. There is no bar on the shoulders or back.",
+    "start_pose": "Standing fully upright with the barbell held behind the body at arm's length, the bar resting against the back of the upper thighs just below the buttocks. Feet flat, shoulder-width apart, toes turned slightly out. Hips and knees straight. Arms straight down behind the hips. Torso vertical, chest lifted, shoulders pulled back, head level.",
+    "end_pose": "Bottom of a squat with the barbell still held behind the legs. Hips lowered until the thighs are about parallel to the floor. Knees bent and pushed forward over the toes, in line with the feet. Heels flat on the floor. Arms straight, hanging down behind the body, with the bar behind the calves and close to the back of the lower legs, the plates just above or lightly touching the floor. Torso leaning forward about 30 degrees with the back flat in one straight line from hips to head, chest lifted.",
+    "motion": "The athlete bends the knees and hips and lowers straight down over two seconds, the bar sliding down close behind the thighs and calves with the arms kept straight, until the thighs are parallel to the floor, then pushes through the feet to stand back up. The back stays flat and the heels stay down.",
+    "avoid": "bar in front of the legs, bar on the shoulders or upper back, hack squat machine or sled, bent elbows, rounded back, heels lifting, knees caving inward",
+    "mid_pose": "Halfway down: hips and knees bent about 45 degrees, arms straight behind the body with the bar behind the lower thighs just above the back of the knees, torso leaning slightly forward with a flat back, heels flat.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The barbell is behind the body, level with the top of the thighs just below the buttocks and touching the back of the thighs"
+      ],
+      "mid": [
+        "The knees and hips are both partly bent, clearly between standing and a full squat",
+        "The barbell is behind the legs, level with the lower thighs just above the back of the knees, not in front of the legs",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The thighs are about parallel to the floor",
+        "The barbell is behind the lower legs, level with the calves between knee and ankle, with the plates at or just above the floor",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor"
+      ],
+      "always": [
+        "The barbell is held in the hands behind the legs, not in front of the legs and not on the shoulders",
+        "Every visible hand grips the barbell itself just outside the hip, behind the body",
+        "Every visible arm is straight with no bent elbow (an arm hidden behind the body is fine)",
+        "No machine or sled is present"
+      ]
+    }
+  },
+  "EX0045": {
+    "camera": "side",
+    "equipment": "A hexagonal trap bar (hex bar) loaded with large round plates. The athlete stands inside the hexagonal frame. The bar has two pairs of handles and is turned so the raised high handles, which stand about 10 centimetres above the frame, point upward. The athlete grips the raised high handles, one at each side of the body, with palms facing each other.",
+    "start_pose": "Setup position standing inside the hex bar frame with the plates resting on the floor. Feet hip-width apart and flat, in the centre of the frame. Hips pushed back and down, held higher than the knees but lower than the shoulders. Knees bent about 60 degrees. Arms perfectly straight and vertical at the sides of the body, hands gripping the raised high handles beside the lower legs, palms facing each other. Torso leaning forward about 40 degrees with the back flat in one straight line from hips to head, chest lifted, head in line with the spine.",
+    "end_pose": "Standing fully upright inside the hex bar frame, holding the raised handles with straight arms at the sides of the body so the hands are beside the upper thighs. Hips and knees fully straight. Shoulders pulled back and down, chest lifted, torso vertical and not leaning backward. Head level. The plates are well clear of the floor.",
+    "motion": "The athlete pushes the floor away and lifts the hex bar by straightening the knees and hips at the same time until standing tall, the handles travelling straight up at the sides of the body. Then bends the hips and knees to lower the bar back to the floor along the same path. Arms stay straight and the back stays flat the whole time.",
+    "avoid": "straight barbell in front of the legs, gripping the low handles, rounded back, bent elbows, leaning back at the top, hips shooting up first, knees caving inward",
+    "mid_pose": "Plates about 20 centimetres off the floor with the hands at knee height beside the legs: knees and hips partly bent, torso leaning forward about 25 degrees, arms straight, back flat.",
+    "checks": {
+      "start": [
+        "The plates are resting on the floor",
+        "Every visible hand is beside the lower leg, between ankle and knee height, not at thigh height",
+        "The hips are higher than the knees and lower than the shoulders",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "mid": [
+        "The plates are off the floor and every visible hand is level with the knee, beside the leg",
+        "The knees and hips are partly bent",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "Every visible hand is level with the upper thigh at the side of the body, not at waist height",
+        "The torso is vertical, not leaning backward"
+      ],
+      "always": [
+        "The athlete is standing inside the frame of a hexagonal trap bar",
+        "Every visible hand grips a handle that is raised above the level of the bar frame, not the frame or the plates",
+        "Every visible arm is straight with no bent elbow (an arm hidden behind the body is fine)",
+        "The hands are at the sides of the body, not in front of the legs"
+      ]
+    }
+  },
+  "REHAB_NEW_043": {
+    "camera": "side",
+    "equipment": "A flat weight bench about 40 centimetres high placed sideways behind the athlete. A loaded Olympic barbell with large round plates lying across the crease of the athlete's hips, with a thick foam pad wrapped around the bar. Both hands grip the bar itself just outside the hips to steady it. At the top of the movement the bench top, the shoulders, the hips, the barbell and the knees are all at about the same height, 40 to 50 centimetres above the floor.",
+    "start_pose": "Sitting on the floor with the upper back, just below the shoulder blades, leaning against the long edge of the bench. Knees bent, feet flat on the floor hip-width apart. Hips lowered close to the floor, only a few centimetres above it. The padded barbell lies across the hip crease with the plates resting on or just above the floor. Chin slightly tucked, eyes looking forward.",
+    "end_pose": "Hips lifted all the way up to full height, so the hips are at exactly the same height as the knees and the shoulders. The shoulders, hips and knees form one straight horizontal line parallel to the floor, like a flat table top, with no sag or downward bend at the hips. The front of the torso and the tops of the thighs form one flat level surface. Upper back resting on the bench edge. Knees bent exactly 90 degrees with the shins vertical and the feet flat directly below the knees. The padded barbell lies across the hip crease at the same height as the knees, far above the floor. Ribs down, lower back not arched. Chin tucked, eyes looking forward toward the knees.",
+    "motion": "The athlete drives through the heels and lifts the hips all the way up until the torso and thighs form a straight horizontal line with the hips level with the knees and shoulders, pauses one second, then lowers the hips back toward the floor. The upper back pivots on the bench edge and the shins stay vertical at the top.",
+    "avoid": "hips only half raised, hips sagging below the line from shoulders to knees, torso and thighs forming a V shape at the top, over-arched lower back, head thrown back, feet too far forward, heels lifting, bar on the stomach",
+    "mid_pose": "Hips halfway up: torso and thighs forming a shallow V with the hips clearly lower than the knees, upper back on the bench edge, feet flat, bar on the hip crease.",
+    "checks": {
+      "start": [
+        "The hips are lowered close to the floor, clearly below the height of the bench top",
+        "The upper back is leaning against the edge of the bench"
+      ],
+      "mid": [
+        "The hips are lifted off the floor but are still clearly lower than the knees"
+      ],
+      "end": [
+        "The hips are at the same height as the knees and the shoulders",
+        "The shoulders, hips and knees form one straight horizontal line with no downward bend at the hips",
+        "The thighs are parallel to the floor",
+        "The shins are vertical with knees bent about 90 degrees"
+      ],
+      "always": [
+        "The barbell lies across the crease of the hips, touching the hips, not on the stomach and not on the thighs",
+        "Every visible hand grips the barbell itself just outside the hip",
+        "The upper back is supported on the edge of a bench",
+        "Every visible foot is flat on the floor",
+        "The chin is tucked with the head not thrown back"
+      ]
+    }
+  },
+  "EX0057": {
+    "camera": "side",
+    "equipment": "A flat weight bench about 40 centimetres high placed sideways behind the athlete. A loaded Olympic barbell with large round plates lying across the crease of the athlete's hips, with a thick foam pad wrapped around the bar. Both hands grip the bar itself just outside the hips to steady it. At the top of the movement the bench top, the shoulders, the hips, the barbell and the knees are all at about the same height, 40 to 50 centimetres above the floor.",
+    "start_pose": "Sitting on the floor with the upper back, just below the shoulder blades, leaning against the long edge of the bench. Knees bent, feet flat on the floor hip-width apart. Hips lowered close to the floor, only a few centimetres above it. The padded barbell lies across the hip crease with the plates resting on or just above the floor. Chin slightly tucked, eyes looking forward.",
+    "end_pose": "Hips lifted all the way up to full height and held there, so the hips are at exactly the same height as the knees and the shoulders. The shoulders, hips and knees form one straight horizontal line parallel to the floor, like a flat table top, with no sag or downward bend at the hips. The front of the torso and the tops of the thighs form one flat level surface. Upper back resting on the bench edge. Knees bent exactly 90 degrees with the shins vertical and the feet flat directly below the knees. The padded barbell lies across the hip crease at the same height as the knees, far above the floor. Ribs down, lower back not arched. Chin tucked, eyes looking forward toward the knees.",
+    "motion": "The athlete drives through the heels and lifts the hips all the way up until the torso and thighs form a straight horizontal line with the hips level with the knees and shoulders, then holds this top position completely motionless for two seconds before lowering the hips back toward the floor under control. The upper back pivots on the bench edge and the shins stay vertical at the top.",
+    "avoid": "hips only half raised, hips sagging below the line from shoulders to knees, hips dropping during the hold, torso and thighs forming a V shape at the top, over-arched lower back, head thrown back, feet too far forward, heels lifting, bar on the stomach",
+    "mid_pose": "Hips halfway up: torso and thighs forming a shallow V with the hips clearly lower than the knees, upper back on the bench edge, feet flat, bar on the hip crease.",
+    "checks": {
+      "start": [
+        "The hips are lowered close to the floor, clearly below the height of the bench top",
+        "The upper back is leaning against the edge of the bench"
+      ],
+      "mid": [
+        "The hips are lifted off the floor but are still clearly lower than the knees"
+      ],
+      "end": [
+        "The hips are at the same height as the knees and the shoulders",
+        "The shoulders, hips and knees form one straight horizontal line with no downward bend at the hips",
+        "The thighs are parallel to the floor",
+        "The shins are vertical with knees bent about 90 degrees"
+      ],
+      "always": [
+        "The barbell lies across the crease of the hips, touching the hips, not on the stomach and not on the thighs",
+        "Every visible hand grips the barbell itself just outside the hip",
+        "The upper back is supported on the edge of a bench",
+        "Every visible foot is flat on the floor",
+        "The chin is tucked with the head not thrown back"
+      ]
+    }
+  },
+  "EX0063": {
+    "camera": "three_quarter",
+    "equipment": "An adjustable weight bench with the backrest inclined about 30 to 45 degrees above horizontal, so the head is higher than the hips, with upright bar supports behind the head end. A loaded Olympic barbell. The athlete lies back on the inclined backrest.",
+    "start_pose": "Lying back on the incline bench with the head, upper back and buttocks in contact with the bench. Both feet flat on the floor with knees bent about 90 degrees. Arms straight and vertical, holding the barbell directly above the shoulders. Hands slightly wider than shoulder-width, palms facing toward the feet, wrists straight above the elbows. Shoulder blades squeezed together against the backrest.",
+    "end_pose": "Lying back on the incline bench in the same position, with the barbell lowered until it lightly touches the upper chest just below the collarbones. Elbows bent and held about 45 to 60 degrees out from the sides of the torso, directly under the bar, not flared straight out. Forearms vertical, wrists directly above the elbows. Feet flat on the floor, buttocks and upper back on the bench.",
+    "motion": "The athlete lowers the barbell under control over two seconds in a vertical line to touch the upper chest, then presses it back up until the arms are straight above the shoulders. Feet, hips and shoulders do not move and the buttocks stay on the seat.",
+    "avoid": "flat bench, bench set fully upright, bar lowered to the stomach or lower chest, bar over the neck or face, elbows flared straight out to the sides, bent-back wrists, hips lifting off the bench, feet in the air",
+    "mid_pose": "Bar halfway down, about 15 centimetres above the upper chest: elbows bent about 90 degrees, forearms vertical, back and head on the inclined backrest.",
+    "checks": {
+      "start": [
+        "Every visible arm is straight with the barbell held at arm's length directly above the shoulders, not above the face or the stomach"
+      ],
+      "mid": [
+        "Every visible elbow is bent and the barbell is about halfway between the upper chest and arm's length, directly above the upper chest",
+        "Every visible forearm is vertical with the wrist above the elbow"
+      ],
+      "end": [
+        "The barbell is level with the upper chest just below the collarbones and touching or within two centimetres of it, not over the neck and not at the lower chest or stomach",
+        "Every visible forearm is vertical with the wrist above the elbow",
+        "Every visible elbow is below the bar and not flared straight out to the side"
+      ],
+      "always": [
+        "The athlete is lying back on a bench whose backrest is inclined so the head is higher than the hips",
+        "Every visible foot is flat on the floor",
+        "The buttocks and upper back are in contact with the bench",
+        "Every visible hand grips the barbell itself, slightly wider than shoulder-width, with the palm facing toward the feet"
+      ]
+    }
+  },
+  "EX0116": {
+    "camera": "three_quarter",
+    "equipment": "A pull-up station mounted well above head height with two short parallel handles that point forward and backward, about shoulder-width apart. The athlete grips one handle in each hand with a neutral grip: palms facing each other.",
+    "start_pose": "Hanging from the two parallel handles with arms fully straight. Neutral grip with the palms facing each other and the thumbs wrapped around the handles, hands shoulder-width apart. Feet off the floor, legs straight and together, slightly in front of the body. Shoulders pulled down away from the ears, not shrugged. Body still, not swinging. Head level.",
+    "end_pose": "Pulled up so the chin is clearly above the height of the handles and the upper chest is close to the hands. Neutral grip with palms facing each other. Elbows fully bent and pointing down, held close to the ribs in front of the torso. Shoulders down away from the ears. Legs straight and together, body vertical and still. Head level, not craning the neck upward.",
+    "motion": "From a dead hang, the athlete pulls the body straight up by driving the elbows down toward the ribs until the chin is above the handles, pauses, then lowers under control over two seconds to straight arms. The body stays still with no swinging or kicking.",
+    "avoid": "overhand grip with palms facing away, underhand grip with palms facing the face, single straight bar, swinging or kicking legs, shrugged shoulders, chin reaching up with neck craned, feet on the floor",
+    "mid_pose": "Halfway up: elbows bent about 90 degrees, eyes level with the handles, palms facing each other, body vertical and still.",
+    "checks": {
+      "start": [
+        "Every visible arm is fully straight with the hands above the head and the head clearly below the handles",
+        "Every visible foot is off the floor"
+      ],
+      "mid": [
+        "Every visible elbow is bent about 90 degrees and the eyes are about level with the handles",
+        "Every visible foot is off the floor"
+      ],
+      "end": [
+        "The chin is clearly above the height of the hands and handles, and the handles are level with the upper chest or collarbones",
+        "Every visible elbow is fully bent and points down close to the ribs"
+      ],
+      "always": [
+        "The grip is neutral: the palms face each other",
+        "Every visible hand is wrapped around its own handle, one of two separate parallel handles about shoulder-width apart, not a single straight bar",
+        "The shoulders are not shrugged up to the ears",
+        "The legs are straight and together, hanging below the body"
+      ]
+    }
+  },
+  "EX0070": {
+    "_notes": "Standing strict barbell overhead press. The clip runs from the bar resting at the shoulders (start, where a rep begins) to the bar locked out overhead (end).",
+    "camera": "three_quarter",
+    "equipment": "A loaded Olympic barbell with round plates held in both hands with an overhand grip, palms facing forward, hands just wider than shoulder-width. A squat rack stands behind the athlete. The athlete is standing, with no bench or seat.",
+    "start_pose": "Standing fully upright with feet flat, hip-width to shoulder-width apart. Hips and knees straight. The barbell is held at the top of the chest, resting just above the collarbones and in front of the neck. Elbows bent and pointing down and slightly forward, directly under or just in front of the bar. Forearms vertical, wrists straight above the elbows. Torso vertical, ribs down, head level with the chin drawn slightly back.",
+    "end_pose": "Standing fully upright with the barbell pressed overhead and both arms completely straight, elbows locked. The bar is directly above the shoulders, the hips and the middle of the feet, so the arms are vertical and beside the ears. The head is pushed slightly forward between the arms so the ears are in line with or just in front of the upper arms. Hips and knees straight. Torso vertical with the lower back not arched and the ribs down. Feet flat.",
+    "motion": "The athlete presses the barbell straight up from the top of the chest, moving the head back slightly to let the bar pass the face, until the arms are locked out overhead, then lowers it under control over two seconds to the top of the chest. The legs stay straight and still, with no knee bend, and the torso does not lean back.",
+    "avoid": "knees bending to help the lift, leaning backward with an arched lower back, bar pressed forward in front of the head, bar behind the neck, bent-back wrists, elbows flared far behind the bar, seated position",
+    "mid_pose": "Bar at forehead height, just in front of the face: elbows bent about 90 degrees, forearms vertical, head drawn back slightly, legs straight, torso vertical.",
+    "checks": {
+      "start": [
+        "The barbell is level with the collarbones at the top of the chest, in front of the neck, not at chin height and not at the lower chest",
+        "Every visible elbow is bent and positioned under the bar"
+      ],
+      "mid": [
+        "The barbell is level with the forehead, just in front of the face, with every visible elbow bent about 90 degrees",
+        "Every visible forearm is vertical with the wrist above the elbow"
+      ],
+      "end": [
+        "Every visible arm is fully straight with the barbell above the top of the head at full arm's length",
+        "The barbell is directly above the shoulders and the middle of the feet, not forward of the head",
+        "The lower back is not arched and the torso is not leaning backward"
+      ],
+      "always": [
+        "The athlete is standing with every visible foot flat on the floor and the knees straight",
+        "Every visible hand grips the barbell itself with an overhand grip, just wider than shoulder-width",
+        "The torso is vertical",
+        "The barbell is in front of the neck or above the head, never behind the neck"
+      ]
+    }
+  },
+  "EX0022": {
+    "camera": "side",
+    "equipment": "A loaded Olympic barbell with round plates held overhead at arm's length with a wide snatch-width grip: hands far wider than the shoulders, close to the ends of the bar, palms facing forward. The bar is never on the shoulders or back.",
+    "start_pose": "Standing fully upright with the barbell held overhead on completely straight arms. Hands in a wide grip so the arms form a V shape when seen from the front. The bar is directly above the back of the head, the shoulders and the middle of the feet. Feet flat, shoulder-width apart, toes turned slightly out. Hips and knees straight. Torso vertical, head level.",
+    "end_pose": "Bottom of a deep squat with the barbell still held overhead on completely straight, locked arms. Hips lowered until the hip crease is slightly below the top of the knee, thighs parallel to the floor or just below. Knees bent and pushed forward over the toes, in line with the feet. Heels flat on the floor. Torso leaning forward about 20 to 30 degrees with the back flat in one straight line from hips to head. The arms angle slightly backward relative to the torso so the bar remains directly above the middle of the feet. Head level with eyes looking forward.",
+    "motion": "The athlete bends the hips and knees together and lowers straight down over two seconds into a deep squat while holding the barbell overhead on locked arms, pauses briefly, then stands back up. The barbell stays directly above the middle of the foot the whole time and travels in a straight vertical line. The elbows never bend and the heels stay down.",
+    "avoid": "bent elbows, bar drifting forward in front of the feet, bar on the shoulders or upper back, narrow grip, rounded back, torso folding far forward, heels lifting, knees caving inward",
+    "mid_pose": "Halfway down: hips and knees bent about 45 degrees, thighs angled halfway between vertical and horizontal, arms locked straight overhead, bar above the middle of the foot, back flat, heels flat.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The barbell is above the top of the head at full arm's length, vertically above the shoulders and the feet"
+      ],
+      "mid": [
+        "The knees and hips are both partly bent, clearly between standing and a full squat",
+        "The barbell is above the top of the head at full arm's length, vertically above the feet",
+        "Every visible heel is flat on the floor"
+      ],
+      "end": [
+        "The thighs are parallel to the floor or lower (hip crease at or below knee height)",
+        "The barbell is above the top of the head at full arm's length and vertically above the feet, not forward of the toes",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor"
+      ],
+      "always": [
+        "The barbell is held above the head, not resting on the shoulders or back",
+        "Every visible arm is straight with no bent elbow (an arm hidden behind the body is fine)",
+        "Every visible hand grips the barbell itself in a wide grip, far outside shoulder-width"
+      ]
+    }
+  },
+  "EX0005": {
+    "camera": "side",
+    "equipment": "A loaded Olympic barbell with round plates resting across the athlete's upper back on the trapezius muscles, behind the neck, never on the neck itself. A squat rack stands behind the athlete.",
+    "start_pose": "Standing fully upright. Feet flat, shoulder-width apart, toes turned slightly out. Hips and knees straight. Both hands grip the bar just outside the shoulders with elbows pointing down toward the floor. Torso vertical, chest lifted, head level with eyes looking straight ahead. The bar sits directly above the middle of the foot.",
+    "end_pose": "Bottom of a deep squat, held still. Hips lowered until the hip crease is slightly below the top of the knee, thighs parallel to the floor or just below. Knees bent and pushed forward over the toes, in line with the feet. Heels flat on the floor. Torso leaning forward about 35 degrees with the back flat in one straight line from hips to head, chest lifted. The bar is still directly above the middle of the foot. Hands and bar in the same place on the upper back.",
+    "motion": "The athlete bends the hips and knees together and lowers straight down over two seconds to thighs parallel, then holds the bottom position completely motionless for two seconds without relaxing or bouncing, then stands back up. The barbell travels in a straight vertical line over the middle of the foot. The back stays flat and the heels stay down.",
+    "avoid": "rounded back, heels lifting, knees caving inward, bar on the neck, bar held in the hands in front of the body, sitting on a box or bench, squat stopping above parallel",
+    "mid_pose": "Halfway down: hips and knees bent about 45 degrees, thighs angled halfway between vertical and horizontal, torso leaning slightly forward with a flat back, heels flat, bar over the middle of the foot.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The torso is vertical with the barbell above the middle of the foot"
+      ],
+      "mid": [
+        "The knees and hips are both partly bent, clearly between standing and a full squat",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor"
+      ],
+      "end": [
+        "The thighs are parallel to the floor or lower (hip crease at or below knee height)",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor",
+        "The hips are not resting on any box, bench or other support"
+      ],
+      "always": [
+        "The barbell is level with the shoulders and in contact with the back of the shoulders or upper trapezius, behind the neck, not at waist or hip height and not in front of the body",
+        "Every visible hand grips the barbell itself at about shoulder height, just outside the shoulder"
+      ]
+    }
+  },
+  "EX0049": {
+    "camera": "side",
+    "equipment": "A loaded Olympic barbell with large round plates. The athlete holds it with straight arms, hands just outside the legs, palms facing the body. The plates never touch the floor during the repetition.",
+    "start_pose": "Standing fully upright holding the barbell with straight arms so the bar rests against the front of the upper thighs. Feet hip-width apart and flat. Hips straight, knees very slightly bent and soft. Shoulders pulled back and down, chest lifted, torso vertical, head level.",
+    "end_pose": "Hip-hinge position, held still. Hips pushed far back behind the heels. Knees slightly bent, about 15 to 20 degrees, with the shins vertical. Torso leaning forward until it is about 15 to 20 degrees above parallel to the floor. Back flat in one straight line from hips to head, head in line with the spine. Arms straight and vertical. The barbell is just below the kneecaps at the top of the shins, touching or within two centimetres of the legs, with the plates clearly above the floor.",
+    "motion": "The athlete pushes the hips straight back and slides the barbell down the front of the thighs over three seconds until it is just below the knees, then holds this bottom position completely motionless for two seconds with the bar against the shins, then drives the hips forward to stand back up. The knee bend stays the same small amount throughout, the arms stay straight and the back stays flat.",
+    "avoid": "rounded back, plates touching the floor, bar drifting away from the legs, deep knee bend turning it into a squat, bent elbows, head craned upward, leaning back at the top",
+    "mid_pose": "Bar at mid-thigh: hips pushed back, torso leaning forward about 30 degrees from vertical, knees slightly bent, arms straight, bar touching the thighs, back flat.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips straight",
+        "The barbell is level with the upper thighs and touching the front of them, not at waist height and not at the knees"
+      ],
+      "mid": [
+        "The barbell is at about mid-thigh height and touching or very close to the thighs",
+        "The hips are pushed back with the torso leaning partly forward",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The barbell is level with the knees or the top of the shins just below them, not at mid-shin or lower, with the plates clearly off the floor",
+        "The bar is touching or within a few centimetres of the legs",
+        "The knees are only slightly bent and the shins are close to vertical",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "always": [
+        "Every visible arm is straight with no bent elbow (an arm hidden behind the body is fine)",
+        "Every visible hand grips the barbell itself just outside the leg",
+        "The barbell plates are not touching the floor",
+        "Every visible foot is flat on the floor"
+      ]
+    }
+  },
+  "EX0091": {
+    "camera": "three_quarter",
+    "equipment": "A fixed horizontal pull-up bar mounted well above head height. The athlete grips it with an overhand grip: palms facing forward, away from the athlete's face, hands slightly wider than shoulder-width apart.",
+    "start_pose": "Hanging from the bar with arms fully straight. Overhand grip with palms facing away from the face and thumbs wrapped around the bar, hands slightly wider than shoulder-width. Feet off the floor, legs straight and together, slightly in front of the body. Shoulders pulled down away from the ears, not shrugged. Body still, not swinging. Head level.",
+    "end_pose": "Pulled up so the chin is clearly above the bar and the upper chest is close to the bar. Overhand grip with palms facing away from the face. Elbows fully bent and pointing down and slightly out to the sides, pulled in toward the ribs. Shoulders down away from the ears. Legs straight and together, body vertical and still. Head level, not craning the neck upward.",
+    "motion": "From a dead hang, the athlete pulls the body straight up by driving the elbows down toward the ribs until the chin is above the bar, pauses, then lowers under control over two seconds to straight arms. The body stays still with no swinging or kicking.",
+    "avoid": "underhand grip with palms facing the face, neutral grip with palms facing each other, swinging or kicking legs, shrugged shoulders, chin reaching up with neck craned, feet on the floor, bar behind the neck",
+    "mid_pose": "Halfway up: elbows bent about 90 degrees, eyes level with the bar, body vertical and still.",
+    "checks": {
+      "start": [
+        "Every visible arm is fully straight with the hands above the head and the head clearly below the bar",
+        "Every visible foot is off the floor"
+      ],
+      "mid": [
+        "Every visible elbow is bent about 90 degrees and the eyes are about level with the bar",
+        "Every visible foot is off the floor"
+      ],
+      "end": [
+        "The chin is clearly above the height of the bar, and the bar is level with the upper chest or collarbones",
+        "Every visible elbow is fully bent and points down toward the floor",
+        "The bar is in front of the face and chest, not behind the neck"
+      ],
+      "always": [
+        "The grip is overhand: the palms face away from the athlete's face and the knuckles face toward it",
+        "Every visible hand is wrapped around the bar itself, slightly wider than shoulder-width",
+        "The shoulders are not shrugged up to the ears",
+        "The legs are straight and together, hanging below the body"
+      ]
+    }
+  },
+  "EX0083": {
+    "_notes": "The clip runs from standing with the bar at the shoulders (start) to the bar locked out overhead (end). The mid_pose is the bottom of the shallow knee dip that defines the push press, with the bar still on the shoulders.",
+    "camera": "three_quarter",
+    "equipment": "A loaded Olympic barbell with round plates held in both hands with an overhand grip, palms facing forward, hands just wider than shoulder-width. The bar starts resting on the front of the shoulders. The athlete is standing, with no bench or seat.",
+    "start_pose": "Standing fully upright with feet flat, hip-width to shoulder-width apart. Hips and knees straight. The barbell rests on the front of the shoulders and the top of the chest, in front of the neck. Elbows bent and pointing down and slightly forward, just in front of the bar. Torso vertical, chest lifted, head level with the chin drawn slightly back.",
+    "end_pose": "Standing fully upright with the barbell overhead and both arms completely straight, elbows locked. The bar is directly above the shoulders, the hips and the middle of the feet, with the arms vertical beside the ears. Hips and knees fully straight. Both feet flat on the floor. Torso vertical with the lower back not arched. Head pushed slightly forward between the arms.",
+    "motion": "The athlete dips straight down by bending the knees about 10 to 15 centimetres with the torso kept vertical and the heels flat, then immediately drives up hard by straightening the legs and uses that momentum to press the barbell overhead until the arms lock out. The bar is then lowered under control back to the front of the shoulders. The bar travels in a straight vertical line and the torso never tips forward.",
+    "avoid": "deep squat in the dip, torso tipping forward in the dip, heels lifting in the dip, knees bent at the finish, feet splitting apart or jumping, leaning backward with an arched lower back, bar pressed forward in front of the head",
+    "mid_pose": "Bottom of the dip: knees bent about 30 degrees and pushed forward over the toes, hips directly under the shoulders, torso vertical, heels flat, barbell still resting on the front of the shoulders with the elbows bent.",
+    "checks": {
+      "start": [
+        "The athlete is standing upright with hips and knees straight",
+        "The barbell is level with the shoulders and resting on the front of the shoulders, in front of the neck, not at chest height"
+      ],
+      "mid": [
+        "The knees are slightly bent in a shallow dip, far above a parallel squat",
+        "The barbell is still level with the shoulders and resting on the front of the shoulders, not yet pressed upward",
+        "The torso is vertical, not tipped forward",
+        "Every visible heel is flat on the floor"
+      ],
+      "end": [
+        "Every visible arm is fully straight with the barbell above the top of the head at full arm's length",
+        "The knees and hips are fully straight",
+        "The barbell is directly above the shoulders and the middle of the feet, not forward of the head",
+        "The lower back is not arched and the torso is not leaning backward"
+      ],
+      "always": [
+        "The athlete is standing with the feet side by side, not split front to back",
+        "Every visible hand grips the barbell itself with an overhand grip, just wider than shoulder-width",
+        "The barbell is in front of the neck or above the head, never behind the neck"
+      ]
+    }
+  },
+  "EX0051": {
+    "_notes": "Pin height varies between programmes. This spec sets the rack pins so the bar starts at knee height, level with the kneecaps, which is the most common setup.",
+    "camera": "side",
+    "equipment": "A power rack with horizontal steel safety pins set so that a barbell resting on them sits at knee height. A loaded Olympic barbell with large round plates rests on the pins, with the plates hanging well above the floor. The athlete stands inside the rack and holds the bar with straight arms, hands just outside the legs, palms facing the body.",
+    "start_pose": "Setup position with the barbell resting on the rack pins at knee height, touching the front of the legs. Feet hip-width apart and flat, bar above the middle of the feet. Hips pushed back and held higher than the knees. Knees slightly bent with the shins close to vertical. Torso leaning forward about 45 degrees. Arms straight and vertical, shoulders directly above or slightly in front of the bar. Back flat in one straight line from hips to head, chest lifted, head in line with the spine.",
+    "end_pose": "Standing fully upright inside the rack, holding the barbell with straight arms against the front of the upper thighs. Hips and knees fully straight, shoulders back and down, torso vertical and not leaning backward. Head level. The empty rack pins are visible below the bar at knee height.",
+    "motion": "From a dead stop on the pins, the athlete lifts the barbell by driving the hips forward and straightening the knees, the bar sliding up the thighs, until standing tall. Then hinges at the hips to lower the bar back onto the pins and lets it settle. Arms stay straight and the back stays flat.",
+    "avoid": "rounded back, bent elbows, bar away from the legs, leaning back at the top, shrugging the shoulders, barbell starting on the floor, missing rack pins",
+    "mid_pose": "Bar at mid-thigh, lifted clear of the pins: knees nearly straight, hips driving forward, torso leaning forward about 25 degrees, arms straight, bar touching the thighs, back flat.",
+    "checks": {
+      "start": [
+        "The barbell is resting on the horizontal pins of a power rack, with the plates off the floor",
+        "The barbell is level with the kneecaps and touching or within a few centimetres of the legs, not at mid-shin and not at hip height",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "mid": [
+        "The barbell is lifted above the rack pins",
+        "The barbell is level with the middle of the thighs and touching or very close to them",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The barbell is level with the upper thighs and touching the front of them, clearly above the rack pins",
+        "The torso is vertical, not leaning backward"
+      ],
+      "always": [
+        "Every visible arm is straight with no bent elbow (an arm hidden behind the body is fine)",
+        "Every visible hand grips the barbell itself just outside the leg, not the rack",
+        "A power rack with horizontal pins at about knee height is visible",
+        "The barbell plates are not touching the floor"
+      ]
+    }
+  },
+  "EX0032": {
+    "camera": "side",
+    "equipment": "A loaded Olympic barbell with large round plates. The athlete holds it with straight arms, hands just outside the legs, palms facing the body. The plates never touch the floor during the repetition.",
+    "start_pose": "Standing fully upright holding the barbell with straight arms so the bar rests against the front of the upper thighs. Feet hip-width apart and flat. Hips straight, knees very slightly bent and soft. Shoulders pulled back and down, chest lifted, torso vertical, head level.",
+    "end_pose": "Hip-hinge position. Hips pushed far back behind the heels. Knees slightly bent, about 15 to 20 degrees, with the shins vertical. Torso leaning forward until it is about 15 to 20 degrees above parallel to the floor. Back flat in one straight line from hips to head, head in line with the spine. Arms straight and vertical. The barbell is just below the kneecaps at the top of the shins, touching or within two centimetres of the legs, with the plates clearly above the floor.",
+    "motion": "The athlete pushes the hips straight back and slides the barbell down the front of the thighs over three seconds until it is just below the knees, then drives the hips forward to stand back up with the bar sliding up the thighs. The knee bend stays the same small amount throughout, the arms stay straight and the back stays flat. The bar does not touch the floor.",
+    "avoid": "rounded back, plates touching the floor, bar drifting away from the legs, deep knee bend turning it into a squat, bent elbows, head craned upward, leaning back at the top",
+    "mid_pose": "Bar at mid-thigh: hips pushed back, torso leaning forward about 30 degrees from vertical, knees slightly bent, arms straight, bar touching the thighs, back flat.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips straight",
+        "The barbell is level with the upper thighs and touching the front of them, not at waist height and not at the knees"
+      ],
+      "mid": [
+        "The barbell is at about mid-thigh height and touching or very close to the thighs",
+        "The hips are pushed back with the torso leaning partly forward",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The barbell is level with the knees or the top of the shins just below them, not at mid-shin or lower, with the plates clearly off the floor",
+        "The bar is touching or within a few centimetres of the legs",
+        "The knees are only slightly bent and the shins are close to vertical",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "always": [
+        "Every visible arm is straight with no bent elbow (an arm hidden behind the body is fine)",
+        "Every visible hand grips the barbell itself just outside the leg",
+        "The barbell plates are not touching the floor",
+        "Every visible foot is flat on the floor"
+      ]
+    }
+  },
+  "EX0010": {
+    "camera": "side",
+    "equipment": "A loaded safety squat bar: a specialty barbell with a thick padded yoke that sits around the back of the neck and over both shoulders, and two padded handles that project forward from the yoke in front of the chest. The ends of the bar are angled so the plates hang slightly forward of and below the shoulders. The athlete holds one forward-pointing handle in each hand in front of the upper chest. A squat rack stands behind the athlete.",
+    "start_pose": "Standing fully upright with the padded yoke of the safety bar resting on the upper back and over the shoulders. Hands holding the two handles in front of the upper chest, elbows bent and pointing down, close to the ribs. Feet flat, shoulder-width apart, toes turned slightly out. Hips and knees straight. Torso vertical, chest lifted, head level with eyes looking straight ahead.",
+    "end_pose": "Bottom of a deep squat. Hips lowered until the hip crease is slightly below the top of the knee, thighs parallel to the floor or just below. Knees bent and pushed forward over the toes, in line with the feet. Heels flat on the floor. Torso leaning forward about 25 to 30 degrees with the back flat in one straight line from hips to head, upper back not rounded. Hands still holding the handles in front of the chest with elbows under the handles. The padded yoke is still on the upper back and shoulders.",
+    "motion": "The athlete bends the hips and knees together and lowers straight down over two seconds to thighs parallel, pauses briefly, then stands back up. The hands keep the handles level in front of the chest and the upper back stays tall against the pad. The back stays flat and the heels stay down.",
+    "avoid": "ordinary straight barbell, hands gripping the bar behind the shoulders, rounded upper back, chest collapsing forward, heels lifting, knees caving inward, handles pulled down toward the stomach",
+    "mid_pose": "Halfway down: hips and knees bent about 45 degrees, thighs angled halfway between vertical and horizontal, torso leaning slightly forward with a flat back, hands on the handles in front of the chest, heels flat.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The torso is vertical with the handles in front of the upper chest"
+      ],
+      "mid": [
+        "The knees and hips are both partly bent, clearly between standing and a full squat",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor"
+      ],
+      "end": [
+        "The thighs are parallel to the floor or lower (hip crease at or below knee height)",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor"
+      ],
+      "always": [
+        "The padded yoke of the bar is level with the shoulders and in contact with the upper back and the tops of the shoulders, not at waist or hip height",
+        "Every visible hand grips a handle that projects forward in front of the upper chest or shoulder, not the bar behind the shoulders"
+      ]
+    }
+  },
+  "EX0108": {
+    "camera": "side",
+    "equipment": "A flat weight bench raised on two sturdy boxes or blocks, one under each end, so the bench top is about 90 centimetres above the floor, high enough that with the athlete's arms hanging straight down the bar is about 35 centimetres above the floor and the plates are about 10 centimetres clear of the floor. A loaded Olympic barbell with round plates hangs under the bench, across its width. The athlete lies face down along the bench and grips the bar with an overhand grip, palms facing toward the feet, hands slightly wider than shoulder-width.",
+    "start_pose": "Lying face down along the elevated bench with the chest, stomach, hips and thighs in contact with the bench. Legs straight and together, resting on the bench, feet off the floor. The head is just past the end of the bench with the face looking at the floor and the neck in line with the spine. Both arms hang straight down from the shoulders on either side of the bench, holding the barbell below the bench with the plates just clear of the floor.",
+    "end_pose": "Lying face down on the elevated bench in the same position, with the barbell pulled up until it touches or nearly touches the underside of the bench below the lower chest. Elbows bent and pointing up toward the ceiling, raised level with or slightly above the back, held about 45 degrees out from the sides of the torso. Shoulder blades squeezed together. Chest, stomach and hips still flat against the bench. Legs still and resting on the bench. Neck in line with the spine.",
+    "motion": "The athlete pulls the barbell straight up to the underside of the bench by driving the elbows up and squeezing the shoulder blades together, pauses, then lowers it over two seconds until the arms are straight. The chest, hips and legs stay flat on the bench the whole time. Only the arms and shoulder blades move.",
+    "avoid": "chest lifting off the bench, lower back arching, legs kicking up, feet on the floor, standing bent-over position, head craned upward, shrugged shoulders, bench low enough that the plates rest on the floor",
+    "mid_pose": "Bar halfway up between the hanging position and the bench: elbows bent about 60 degrees, chest and hips flat on the bench.",
+    "checks": {
+      "start": [
+        "Every visible arm hangs straight down from the shoulder with no bent elbow",
+        "The barbell is below the bench at full arm's length, well below the underside of the bench, with the plates clear of the floor"
+      ],
+      "mid": [
+        "Every visible elbow is partly bent and the barbell is about halfway between its lowest position and the underside of the bench",
+        "The chest is in contact with the bench"
+      ],
+      "end": [
+        "The barbell is touching or within a few centimetres of the underside of the bench, directly below the lower chest, not below the face or the hips",
+        "Every visible elbow is bent and level with or above the back",
+        "The chest is in contact with the bench, not lifted off it"
+      ],
+      "always": [
+        "The athlete is lying face down on a bench that is raised high above the floor",
+        "The hips and legs are resting on the bench and the feet are not on the floor",
+        "The barbell is underneath the bench, below the chest, and the plates are not touching the floor",
+        "Every visible hand grips the barbell itself beside the bench, with the palm facing toward the feet"
+      ]
+    }
+  },
+  "EX0047": {
+    "camera": "side",
+    "equipment": "A loaded Olympic barbell with large round plates. The athlete holds it with straight arms using a very wide snatch-width overhand grip: hands far outside the legs, close to the inner edge of the plates, palms facing the body.",
+    "start_pose": "Setup position with the barbell resting on the floor, touching the shins, directly above the middle of the feet. Feet hip-width apart and flat. Because of the wide grip the hips sit lower than in a normal deadlift, held just above knee height and lower than the shoulders. Knees bent about 70 degrees. Arms perfectly straight, angled outward to the wide grip. Shoulders directly above or slightly in front of the bar. Torso leaning forward, close to 30 degrees above parallel to the floor. Back flat in one straight line from hips to head, chest lifted, head in line with the spine.",
+    "end_pose": "Standing fully upright holding the barbell with straight arms in the wide grip. Because of the wide grip the bar rests higher than in a normal deadlift, at the crease of the hips. Hips and knees fully straight. Shoulders pulled back and down, chest lifted, torso vertical and not leaning backward. Head level.",
+    "motion": "The athlete pushes the floor away and lifts the barbell from the floor by straightening the knees and hips at the same time, the bar sliding up close to the shins and thighs in a straight vertical line, until standing tall. Then hinges at the hips to lower the bar back to the floor along the same path. Arms stay straight and the back stays flat the whole time.",
+    "avoid": "narrow shoulder-width grip, rounded back, bent elbows, bar pulled overhead, bar drifting away from the legs, hips shooting up first, leaning back at the top, shrugged shoulders",
+    "mid_pose": "Bar at knee height: knees partly bent, hips still pushed back, torso leaning forward about 45 degrees, arms straight in the wide grip, bar touching the legs, back flat.",
+    "checks": {
+      "start": [
+        "The barbell plates are resting on the floor",
+        "The hips are higher than the knees and lower than the shoulders",
+        "The bar is touching or within a few centimetres of the shins",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "mid": [
+        "The barbell is off the floor and level with the knees",
+        "The bar is touching or very close to the legs",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The barbell is level with the crease of the hips and touching the front of the body, not at mid-thigh and not above the waist",
+        "The torso is vertical, not leaning backward"
+      ],
+      "always": [
+        "Every visible arm is straight with no bent elbow (an arm hidden behind the body is fine)",
+        "Every visible hand grips the barbell itself in a very wide grip, far outside the leg and close to the plates",
+        "The barbell is at or below hip height, never overhead"
+      ]
+    }
+  },
+  "EX0035": {
+    "camera": "front",
+    "equipment": "A loaded Olympic barbell with large round plates. The athlete holds it with straight arms hanging between the legs, hands about shoulder-width apart and inside the knees, palms facing the body.",
+    "start_pose": "Setup position with the barbell resting on the floor, touching the shins. Feet placed very wide, about twice shoulder-width, flat on the floor with the toes turned out about 45 degrees. Knees bent and pushed outward so each knee is directly above its foot and points the same way as the toes. Shins close to vertical. Hips lowered to just above knee height and close to the bar. Arms perfectly straight and vertical, hanging inside the knees, hands shoulder-width apart. Torso more upright than in a normal deadlift, leaning forward about 40 degrees from vertical, back flat in one straight line from hips to head, chest lifted and facing forward, head level.",
+    "end_pose": "Standing fully upright in the same wide stance, holding the barbell with straight arms so the bar rests against the front of the upper thighs. Hips and knees fully straight. Feet still very wide with the toes turned out. Shoulders level, pulled back and down, chest lifted, torso vertical and not leaning backward. Bar level from left to right. Head level.",
+    "motion": "The athlete pushes the floor apart with the feet and lifts the barbell from the floor by straightening the knees and hips at the same time, keeping the knees pushed out over the toes and the bar close to the legs, until standing tall. Then bends the hips and knees to lower the bar back to the floor along the same path. Arms stay straight, the back stays flat and the bar stays level.",
+    "avoid": "narrow hip-width stance, hands outside the knees, knees caving inward, rounded back, bent elbows, bar tilted with one side higher, hips shooting up first, leaning back at the top",
+    "mid_pose": "Bar at knee height: feet wide, knees partly bent and pushed out over the toes, arms straight inside the knees, torso leaning slightly forward with the chest up, bar level and close to the legs.",
+    "checks": {
+      "start": [
+        "The barbell plates are resting on the floor and the bar is level with the middle of the shins, touching or within a few centimetres of them",
+        "The knees are bent and point outward in the same direction as the toes",
+        "The chest is lifted and the back is straight, not rounded"
+      ],
+      "mid": [
+        "The barbell is off the floor and level with the knees, close to the legs",
+        "The knees are over the feet and not caved inward",
+        "The barbell is level from left to right"
+      ],
+      "end": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The barbell is level with the upper thighs and touching the front of them, not at waist height",
+        "The shoulders and the barbell are level from left to right"
+      ],
+      "always": [
+        "The feet are placed much wider than the shoulders with the toes turned outward",
+        "Every visible hand grips the barbell itself inside the knees, between the legs",
+        "Every visible arm is straight with no bent elbow"
+      ]
+    }
+  },
+  "EX0102": {
+    "_notes": "T-Bar Row can mean a landmine barbell row or a chest-supported T-bar machine. This spec uses the most common free-standing version: one end of a barbell anchored in a floor landmine pivot, plates on the other end, and a close-grip V-handle hooked under the bar, with the athlete straddling the bar and no chest pad.",
+    "camera": "side",
+    "equipment": "An Olympic barbell with its far end anchored in a landmine pivot on the floor behind the athlete, and round plates loaded on the near end in front of the athlete. A close-grip V-shaped double handle is hooked under the bar just behind the plates. The athlete stands straddling the bar, facing the loaded end, and holds the V-handle with both hands, palms facing each other. There is no chest pad.",
+    "start_pose": "Standing astride the barbell in a hip-hinge position. Feet shoulder-width apart and flat, one on each side of the bar, knees bent about 30 degrees. Hips pushed back so the torso leans forward about 45 degrees from horizontal. Back flat in one straight line from hips to head, head in line with the spine. Arms hanging straight down from the shoulders holding the V-handle under the bar, with the hands at about knee height and the loaded end of the bar lifted so the plates are clear of the floor.",
+    "end_pose": "The same hip-hinge position with the torso at exactly the same angle. The V-handle and the loaded end of the bar pulled up until the plates or the hands touch or nearly touch the lower chest and upper abdomen. Elbows bent and pointing up and back, passing behind the torso, kept close to the sides of the ribs. Shoulder blades squeezed together. Shoulders down away from the ears. Back flat, knees bent, feet flat.",
+    "motion": "Holding the torso completely still at the same forward lean, the athlete pulls the handle up toward the lower chest by driving the elbows back, pauses, then lowers it over two seconds until the arms are straight. The far end of the bar stays anchored on the floor so the loaded end moves in a slight arc. Only the arms and shoulder blades move.",
+    "avoid": "rounded back, torso rising upright during the pull, jerking with the hips, shrugged shoulders, free barbell held level in both hands, chest-supported machine, plates resting on the floor at the start, standing beside the bar instead of straddling it",
+    "mid_pose": "Handle halfway up: elbows bent about 60 degrees and close to the sides, torso still at the same 45 degree lean, back flat.",
+    "checks": {
+      "start": [
+        "Every visible arm is straight, hanging down from the shoulder",
+        "The hands and handle are level with the knees, in front of them",
+        "The torso leans forward about 45 degrees",
+        "The loaded end of the bar is off the floor"
+      ],
+      "mid": [
+        "Every visible elbow is partly bent and the hands are between knee height and the torso",
+        "The torso is still leaning forward at about 45 degrees"
+      ],
+      "end": [
+        "The hands or the plates are touching or within a few centimetres of the lower chest or upper abdomen",
+        "Every visible elbow is bent and points up and back behind the torso",
+        "The torso is still leaning forward at about 45 degrees, not standing up"
+      ],
+      "always": [
+        "One end of the barbell rests on the floor behind the athlete and the plates are on the other end in front",
+        "The athlete stands astride the bar with the bar passing between the legs and the knees bent",
+        "Every visible hand grips the V-handle hooked under the bar just behind the plates, with palms facing each other, not the plates",
+        "The back is flat and straight from hips to head, not rounded"
+      ]
+    }
+  },
+  "EX0034": {
+    "_notes": "To keep this distinct from EX0045 (Hex Bar Deadlift with High Handles), this spec uses the low handles of the trap bar, which are level with the bar frame and at the same height as a standard barbell. This gives a lower starting position than EX0045.",
+    "camera": "side",
+    "equipment": "A hexagonal trap bar (hex bar) loaded with large round plates. The athlete stands inside the hexagonal frame and grips the two low handles, which are level with the frame of the bar, one at each side of the body, with palms facing each other.",
+    "start_pose": "Setup position standing inside the trap bar frame with the plates resting on the floor. Feet hip-width apart and flat, in the centre of the frame. Hips pushed back and down, held higher than the knees but lower than the shoulders. Knees bent about 70 degrees. Arms perfectly straight and vertical at the sides of the body, hands gripping the low handles beside the middle of the shins, palms facing each other. Torso leaning forward about 45 degrees with the back flat in one straight line from hips to head, chest lifted, head in line with the spine.",
+    "end_pose": "Standing fully upright inside the trap bar frame, holding the handles with straight arms at the sides of the body so the hands are beside the upper thighs. Hips and knees fully straight. Shoulders pulled back and down, chest lifted, torso vertical and not leaning backward. Head level. The plates are well clear of the floor.",
+    "motion": "The athlete pushes the floor away and lifts the trap bar by straightening the knees and hips at the same time until standing tall, the handles travelling straight up at the sides of the body. Then bends the hips and knees to lower the bar back to the floor along the same path. Arms stay straight and the back stays flat the whole time.",
+    "avoid": "straight barbell in front of the legs, rounded back, bent elbows, leaning back at the top, hips shooting up first, knees caving inward, hips dropping below the knees, shrugged shoulders",
+    "mid_pose": "Plates about 25 centimetres off the floor with the hands at or just below knee height beside the legs: knees and hips partly bent, torso leaning forward about 30 degrees, arms straight, back flat.",
+    "checks": {
+      "start": [
+        "The plates are resting on the floor",
+        "Every visible hand is beside the middle of the shin, well below the knee, not at knee or thigh height",
+        "The hips are higher than the knees and lower than the shoulders",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "mid": [
+        "The plates are off the floor and every visible hand is level with the knee or just below it, beside the leg",
+        "The knees and hips are partly bent",
+        "The back is flat and straight from hips to head, not rounded"
+      ],
+      "end": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "Every visible hand is level with the upper thigh at the side of the body, not at waist height",
+        "The torso is vertical, not leaning backward"
+      ],
+      "always": [
+        "The athlete is standing inside the frame of a hexagonal trap bar",
+        "Every visible hand grips a handle that is level with the bar frame, not a raised handle and not the plates",
+        "Every visible arm is straight with no bent elbow (an arm hidden behind the body is fine)",
+        "The hands are at the sides of the body, not in front of the legs"
+      ]
+    }
+  },
+  "EX0082": {
+    "_notes": "The clip runs from the bar at the shoulders (start, where a rep begins) to the bar locked out overhead (end), matching the Overhead Press spec.",
+    "camera": "three_quarter",
+    "equipment": "A loaded Olympic barbell with round plates held in both hands with an overhand grip, palms facing forward, hands just wider than shoulder-width. The athlete sits directly on the floor with no bench, seat or back support. A power rack with low hooks may stand around the athlete.",
+    "start_pose": "Sitting on the floor with both legs straight out in front, knees fully straight, legs spread slightly apart in a narrow V, the backs of the legs and the heels resting on the floor. Torso vertical and unsupported, sitting tall on the buttocks with the back straight. The barbell is held at the top of the chest, just above the collarbones and in front of the neck. Elbows bent and pointing down and slightly forward, under the bar. Forearms vertical, wrists straight above the elbows. Head level.",
+    "end_pose": "Sitting on the floor in the same position with the barbell pressed overhead and both arms completely straight, elbows locked. The bar is directly above the shoulders and the hips, with the arms vertical beside the ears. Torso vertical, not leaning backward, back straight. Both legs still straight and flat on the floor with the heels down. Head pushed slightly forward between the arms.",
+    "motion": "The athlete presses the barbell straight up from the top of the chest, moving the head back slightly to let the bar pass the face, until the arms are locked out overhead, then lowers it under control over two seconds to the top of the chest. The torso stays vertical and the legs stay straight and flat on the floor the whole time.",
+    "avoid": "leaning backward, rounded slumped back, bent knees, heels lifting off the floor, sitting on a bench or chair, back resting against a support, bar pressed forward in front of the head, bar behind the neck",
+    "mid_pose": "Bar at forehead height, just in front of the face: elbows bent about 90 degrees, forearms vertical, torso vertical, legs straight on the floor.",
+    "checks": {
+      "start": [
+        "The barbell is level with the collarbones at the top of the chest, in front of the neck, not at chin height and not at the lower chest",
+        "Every visible elbow is bent and positioned under the bar"
+      ],
+      "mid": [
+        "The barbell is level with the forehead, just in front of the face, with every visible elbow bent about 90 degrees",
+        "Every visible forearm is vertical with the wrist above the elbow"
+      ],
+      "end": [
+        "Every visible arm is fully straight with the barbell above the top of the head at full arm's length",
+        "The barbell is directly above the shoulders and hips, not forward of the head",
+        "The torso is vertical, not leaning backward"
+      ],
+      "always": [
+        "The athlete is sitting directly on the floor, not on a bench, box or chair, with the back not resting against any support",
+        "Both legs are straight out in front with the knees straight and the legs resting on the floor",
+        "Every visible hand grips the barbell itself with an overhand grip, just wider than shoulder-width",
+        "The torso is upright and the back is not slumped or rounded",
+        "The barbell is in front of the neck or above the head, never behind the neck"
+      ]
+    }
+  },
+  "EX0006": {
+    "camera": "side",
+    "equipment": "A loaded Olympic barbell with round plates carried in the crook of both elbows, in the fold between the forearms and the upper arms, in front of the body level with the stomach, between the navel and the lower ribs. The forearms are bent upward with the hands in front of the upper chest, either clasped together or held as fists. The bar is not held in the hands and is not on the shoulders or back.",
+    "start_pose": "Standing fully upright with the barbell resting in the crook of both elbows, held close against the front of the torso. Elbows bent about 90 degrees or more and tucked near the sides, forearms angled upward, hands in front of the chest. Feet flat, shoulder-width apart or slightly wider, toes turned slightly out. Hips and knees straight. Torso vertical, chest lifted, head level.",
+    "end_pose": "Bottom of a deep squat with the barbell still in the crook of the elbows. Hips lowered until the hip crease is slightly below the top of the knee, thighs parallel to the floor or just below. Knees bent and pushed out in line with the feet. The elbows are between the knees or just touching the inside of the thighs, and the bar is just above the thighs. Heels flat on the floor. Torso upright, leaning forward about 20 to 25 degrees, with the back flat in one straight line from hips to head and the upper back not rounded.",
+    "motion": "The athlete bends the hips and knees together and lowers straight down over two seconds until the thighs are parallel and the elbows reach the inside of the knees, pauses briefly, then stands back up. The bar stays locked in the crook of the elbows close to the torso and above the middle of the foot. The back stays flat and the heels stay down.",
+    "avoid": "bar held in the hands, bar on the shoulders or upper back, arms straight with the bar hanging low, rounded upper back, bar drifting forward away from the torso, heels lifting, knees caving inward",
+    "mid_pose": "Halfway down: hips and knees bent about 45 degrees, thighs angled halfway between vertical and horizontal, torso nearly upright with a flat back, bar in the crook of the elbows against the torso, heels flat.",
+    "checks": {
+      "start": [
+        "The athlete is standing fully upright with hips and knees straight",
+        "The barbell is carried in the crook of the elbows in front of the torso"
+      ],
+      "mid": [
+        "The knees and hips are both partly bent, clearly between standing and a full squat",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor"
+      ],
+      "end": [
+        "The thighs are parallel to the floor or lower (hip crease at or below knee height)",
+        "The back is flat and straight from hips to head, not rounded",
+        "Every visible heel is flat on the floor",
+        "The barbell is in the crook of the elbows just above the thighs and close to the stomach, with the elbows between the knees"
+      ],
+      "always": [
+        "The barbell rests in the crook of the elbows, in the fold between forearm and upper arm, not in the hands",
+        "The barbell is in front of the stomach, level with the area between the navel and the lower ribs, not at shoulder height and not hanging at thigh height",
+        "Every visible elbow is bent with the forearm angled upward and the hand in front of the chest, not holding the bar",
+        "The barbell is in front of the body, not on the shoulders or upper back"
+      ]
+    }
+  }
+}

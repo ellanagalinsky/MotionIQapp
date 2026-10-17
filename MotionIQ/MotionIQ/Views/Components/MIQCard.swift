@@ -3,9 +3,16 @@ import SwiftUI
 struct MIQCard<Content: View>: View {
     let content: Content
     var padding: CGFloat
+    var showShadow: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
-    init(padding: CGFloat = MIQSpacing.lg, @ViewBuilder content: () -> Content) {
+    init(
+        padding: CGFloat = MIQSpacing.cardPadding,
+        showShadow: Bool = true,
+        @ViewBuilder content: () -> Content
+    ) {
         self.padding = padding
+        self.showShadow = showShadow
         self.content = content()
     }
 
@@ -13,12 +20,18 @@ struct MIQCard<Content: View>: View {
         content
             .padding(padding)
             .background(
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                    .fill(DesignSystem.Colors.card)
+                RoundedRectangle(cornerRadius: MIQSpacing.radiusLg, style: .continuous)
+                    .fill(colorScheme == .dark ? Color.miqSurface : Color.miqSurfaceElevated)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.card, style: .continuous)
-                    .stroke(DesignSystem.Colors.border, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: MIQSpacing.radiusLg, style: .continuous)
+                    .stroke(Color.miqBorder, lineWidth: 0.5)
+            )
+            .shadow(
+                color: (showShadow && colorScheme == .light)
+                    ? Color.black.opacity(0.05)
+                    : Color.clear,
+                radius: 8, x: 0, y: 2
             )
     }
 }

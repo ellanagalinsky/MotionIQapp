@@ -86,7 +86,7 @@ struct GeneratedWorkoutView: View {
                     }
                 }
 
-                PrimaryButton(title: "Start Workout", icon: "play.fill") {
+                MIQButton(title: "Start Workout", style: .primary) {
                     showActiveWorkout = true
                 }
                 .padding(.top, DesignSystem.Spacing.large)
@@ -101,7 +101,16 @@ struct GeneratedWorkoutView: View {
         .onAppear { appeared = true }
         .onDisappear { appeared = false }
         .navigationDestination(isPresented: $showActiveWorkout) {
-            ActiveWorkoutView(items: items)
+            // Quick generated workouts are not tied to a program; use a
+            // transient Workout so completion still saves the set logs.
+            ActiveWorkoutView(
+                workout: Workout(name: workoutTitle, exercises: items.map { item in
+                    WorkoutExercise(id: item.id, exercise: item.exercise,
+                                    sets: item.sets, reps: item.reps,
+                                    restSeconds: 90, notes: item.reason.isEmpty ? nil : item.reason)
+                }),
+                items: items
+            )
         }
     }
 

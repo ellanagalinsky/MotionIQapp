@@ -11,8 +11,16 @@ struct BodySelectionView: View {
     @Environment(AppState.self) private var appState
     @State private var showFront = true
     @State private var tappedRegionID: UUID?
+
+    /// Persists the specific region the user just tapped so the pending
+    /// marker can land on THAT region — not just the first one matching
+    /// the bodyPart. Chest is split as Left Pec / Right Pec but both
+    /// collapse to `.chest`, so without this we'd always draw the marker
+    /// on whichever pec polygon comes first in the regions array.
+    @State private var pendingRegionID: UUID?
     @State private var showWorkout = false
     @State private var injurySheetRegion: TappableBodyRegion?
+    @State private var typePickerBodyPart: BodyPart? = nil
 
     private var hasSelection: Bool { !appState.selectedInjuries.isEmpty }
     private var canGenerate: Bool { hasSelection && !appState.filteredExercises.isEmpty }
@@ -77,7 +85,7 @@ struct BodySelectionView: View {
                     )
                     .frame(height: 24)
 
-                    PrimaryButton(title: "Generate Workout", icon: "bolt.fill") {
+                    MIQButton(title: "Generate Workout", style: .primary) {
                         appState.generateWorkout()
                         showWorkout = true
                     }
@@ -92,25 +100,100 @@ struct BodySelectionView: View {
         .navigationDestination(isPresented: $showWorkout) {
             GeneratedWorkoutView()
         }
-        .sheet(item: $injurySheetRegion) { region in
-            InjuryDetailSheet(
-                bodyPart: region.bodyPart,
-                existingInjury: appState.selectedInjuries.first { $0.bodyPart == region.bodyPart },
-                onSave: { injury in
-                    withAnimation(DesignSystem.Animation.smooth) {
-                        saveInjuryFromSheet(injury, region: region)
+        .sheet(item: $typePickerBodyPart) { part in
+            InjuryTypePickerSheet(
+                bodyPart: part,
+                onSelect: { injuryType, catalogId in
+                    typePickerBodyPart = nil
+                    // Slight delay so the picker sheet can dismiss before
+                    // the floating detail panel appears.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        appState.pendingInjuryCatalogId = catalogId
+                        appState.injuryPanelBodyPart = part
                     }
                 },
-                onRemove: {
-                    withAnimation(DesignSystem.Animation.smooth) {
-                        removeInjuryAndDeselect(
-                            appState.selectedInjuries.first { $0.bodyPart == region.bodyPart }
-                            ?? Injury(name: region.name, bodyPart: region.bodyPart)
-                        )
-                    }
+                onDismiss: {
+                    typePickerBodyPart = nil
+                    pendingRegionID = nil
                 }
             )
-            .environment(appState)
+        }
+        .onChange(of: appState.injuryPanelBodyPart) { _, newValue in
+            if newValue == nil {
+                pendingRegionID = nil
+                appState.injuryPanelBodySide = nil
+            }
+        }
+    }
+
+    // MARK: - Region Lookup
+
+    /// Region used for the pending (pre-save) marker. Prefers the exact
+    /// region the user just tapped (tracked via `pendingRegionID`) so the
+    /// marker lands on the actually-tapped polygon — not the first one
+    /// matching the BodyPart. Chest is the canonical case: both "Left Pec"
+    /// and "Right Pec" collapse to `BodyPart.chest`, so without this we'd
+    /// always draw on whichever pec comes first in the regions array.
+    private func pendingRegion(
+        in regions: [TappableBodyRegion],
+        fallbackPart: BodyPart
+    ) -> TappableBodyRegion? {
+        if let id = pendingRegionID,
+           let exact = regions.first(where: { $0.id == id }) {
+            return exact
+        }
+        if let hint = appState.injuryPanelBodySide,
+           let sideMatch = regions.first(where: {
+               $0.bodyPart == fallbackPart && $0.bodySide == hint
+           }) {
+            return sideMatch
+        }
+        return regions.first(where: { $0.bodyPart == fallbackPart })
+    }
+
+    /// Region used for a persisted injury marker. Uses `injury.side` to
+    /// pick the correct left/right region when a BodyPart collapses both
+    /// sides (chest). Falls back to bodyPart-only match for non-lateral
+    /// regions or legacy injuries saved before the side was tracked.
+    private func regionForInjury(
+        _ injury: Injury,
+        in regions: [TappableBodyRegion]
+    ) -> TappableBodyRegion? {
+        let candidates = regions.filter { $0.bodyPart == injury.bodyPart }
+        if candidates.count <= 1 { return candidates.first }
+
+        let targetSide: BodySide? = {
+            switch injury.side {
+            case .left: return .left
+            case .right: return .right
+            case .both: return .both
+            case .center: return nil
+            }
+        }()
+        if let targetSide,
+           let sideMatch = candidates.first(where: { $0.bodySide == targetSide }) {
+            return sideMatch
+        }
+        return candidates.first
+    }
+
+    /// True if a saved injury already exists for the currently-pending
+    /// region (same BodyPart AND same side hint). Used to hide the
+    /// pending marker once the persistent marker has taken over.
+    private func hasPersistedInjuryAtPending(part: BodyPart) -> Bool {
+        let hint = appState.injuryPanelBodySide
+        return appState.selectedInjuries.contains { injury in
+            guard injury.bodyPart == part else { return false }
+            switch (injury.side, hint) {
+            case (.left, .left), (.right, .right), (.both, .both):
+                return true
+            case (.center, _), (_, nil):
+                // Legacy injuries (no side captured) — treat as a match
+                // so the persistent marker takes over without overlap.
+                return true
+            default:
+                return false
+            }
         }
     }
 
@@ -126,10 +209,32 @@ struct BodySelectionView: View {
         return "\(appState.selectedInjuries.count) injur\(appState.selectedInjuries.count == 1 ? "y" : "ies") selected"
     }
 
+    // MARK: - Body Image
+
+    /// The body PNG ships as a dark silhouette on white. In dark mode we
+    /// invert the colors so the silhouette becomes light on black, then
+    /// blend-mode multiply removes the (now-black) background so the
+    /// silhouette floats against the app background transparently.
+    @ViewBuilder
+    private var bodyImage: some View {
+        Image(showFront ? "body_front" : "body_back")
+            .resizable()
+            .scaledToFit()
+            .colorInvert()
+            .blendMode(.screen)
+    }
+
     // MARK: - Body Diagram Content
 
     private var bodyDiagramContent: some View {
         ZStack(alignment: .topTrailing) {
+            RoundedRectangle(cornerRadius: MIQSpacing.radiusLg, style: .continuous)
+                .fill(Color.miqBackground)
+                .overlay(
+                    RoundedRectangle(cornerRadius: MIQSpacing.radiusLg, style: .continuous)
+                        .stroke(Color.miqBorder, lineWidth: 0.5)
+                )
+
             GeometryReader { geometry in
                 let containerSize = geometry.size
                 let imageRect = fittedImageRect(in: containerSize)
@@ -138,12 +243,7 @@ struct BodySelectionView: View {
                     : BodyRegionData.backRegions
 
                 ZStack {
-                    Image(showFront ? "body_front" : "body_back")
-                        .resizable()
-                        .scaledToFit()
-                        .colorInvert()
-                        .colorMultiply(Color(red: 0.55, green: 0.58, blue: 0.62))
-                        .blendMode(.screen)
+                    bodyImage
                         .frame(width: imageRect.width, height: imageRect.height)
                         .position(x: containerSize.width / 2,
                                   y: containerSize.height / 2)
@@ -168,6 +268,40 @@ struct BodySelectionView: View {
                     }
                     .animation(DesignSystem.Animation.smooth, value: appState.selectedInjuries)
 
+                    // Persistent injury markers — one severity-colored circle
+                    // per saved injury, anchored to the region center.
+                    // Prefer side-matched lookup so left/right Pec injuries
+                    // (which share BodyPart.chest) land on the correct side.
+                    ForEach(appState.selectedInjuries) { injury in
+                        if let region = regionForInjury(injury, in: regions) {
+                            let bounds = polygonPath(for: region, in: imageRect).boundingRect
+                            if !bounds.isEmpty {
+                                injuryMarkerView(severity: injury.severity)
+                                    .position(x: bounds.midX, y: bounds.midY)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                    }
+                    .animation(DesignSystem.Animation.smooth, value: appState.selectedInjuries)
+
+                    // Pending marker — appears the instant a region is tapped
+                    // (while the injury panel is open) to give immediate visual
+                    // feedback before the user picks a severity. Hidden once
+                    // the persistent marker (above) replaces it on save.
+                    // Side-aware so tapping Right Pec still shows the pending
+                    // marker even when Left Pec is already saved.
+                    if let pendingPart = appState.injuryPanelBodyPart,
+                       !hasPersistedInjuryAtPending(part: pendingPart),
+                       let region = pendingRegion(in: regions, fallbackPart: pendingPart) {
+                        let bounds = polygonPath(for: region, in: imageRect).boundingRect
+                        if !bounds.isEmpty {
+                            pendingMarkerView
+                                .position(x: bounds.midX, y: bounds.midY)
+                                .allowsHitTesting(false)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
+
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture { location in
@@ -179,13 +313,20 @@ struct BodySelectionView: View {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             #endif
                             tappedRegionID = region.id
+                            pendingRegionID = region.id
                             withAnimation(DesignSystem.Animation.quick.delay(0.15)) {
                                 tappedRegionID = nil
                             }
-                            injurySheetRegion = region
+                            // Show injury type picker first, then open the detail panel.
+                            appState.injuryPanelBodySide = region.bodySide
+                            typePickerBodyPart = region.bodyPart
                         }
                 }
             }
+            // Padding inside the white panel so the silhouette and polygon
+            // overlays sit slightly inset from the panel edge — the white
+            // margin makes the diagram read as a "card" with the body on it.
+            .padding(MIQSpacing.md)
             .aspectRatio(2000.0 / 2737.0, contentMode: .fit)
 
             if !appState.selectedInjuries.isEmpty {
@@ -334,6 +475,43 @@ struct BodySelectionView: View {
         let y = (containerSize.height - imageHeight) / 2
 
         return CGRect(x: x, y: y, width: imageWidth, height: imageHeight)
+    }
+
+    // MARK: - Injury Marker
+
+    /// Volt-green pending marker shown the instant a region is tapped,
+    /// before the user has chosen a severity. Replaced by the severity-
+    /// colored marker once the injury is saved.
+    private var pendingMarkerView: some View {
+        ZStack {
+            Circle()
+                .fill(DesignSystem.Colors.accent.opacity(0.50))
+            Circle()
+                .strokeBorder(.white, lineWidth: 3)
+            Image(systemName: "plus")
+                .font(.system(size: 22, weight: .heavy))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.4), radius: 1, x: 0, y: 1)
+        }
+        .frame(width: 48, height: 48)
+        .shadow(color: .black.opacity(0.5), radius: 4, x: 0, y: 2)
+    }
+
+    /// Severity-colored circle marker placed on the body diagram for each
+    /// saved injury. Drawn at the center of the injured region.
+    private func injuryMarkerView(severity: Severity) -> some View {
+        ZStack {
+            Circle()
+                .fill(severity.color.opacity(0.55))
+            Circle()
+                .strokeBorder(severity.color, lineWidth: 3)
+            Image(systemName: severity.icon)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.4), radius: 1, x: 0, y: 1)
+        }
+        .frame(width: 48, height: 48)
+        .shadow(color: .black.opacity(0.5), radius: 4, x: 0, y: 2)
     }
 
     // MARK: - Polygon Path

@@ -1,0 +1,28 @@
+{
+  "devDependencies": {
+    "supabase": "^2.101.0"
+  },
+  "name": "motioniqapp",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ellanagalinsky/MotioniQapp.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/ellanagalinsky/MotioniQapp/issues"
+  },
+  "homepage": "https://github.com/ellanagalinsky/MotioniQapp#readme",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.106.2",
+    "openai": "^6.39.0"
+  }
+}

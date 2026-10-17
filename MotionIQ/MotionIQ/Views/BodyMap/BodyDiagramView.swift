@@ -5,7 +5,11 @@ struct BodyDiagramView: View {
     let selectedPart: BodyPart?
     let injuredParts: [BodyPart: Severity]
     let onTapPart: (BodyPart) -> Void
-    
+
+    /// Location of the user's most recent tap (in GeometryReader coords).
+    /// Used to render a circle marker at the exact tap point.
+    @State private var tapPoint: CGPoint?
+
     /// Aspect ratio of the front body image, used as the consistent
     /// container ratio for both views so they occupy the same space.
     private let containerAspectRatio: CGFloat = 2000.0 / 2737.0
@@ -17,46 +21,127 @@ struct BodyDiagramView: View {
     
     var body: some View {
         GeometryReader { geometry in
-            let containerSize = geometry.size
-            let imageRect = fittedImageRect(in: containerSize)
+            let size = geometry.size
+            let imageRect = fittedImageRect(in: size)
             let parts = showFront ? BodyPart.frontParts : BodyPart.backParts
-            
-            ZStack {
-                // Body image background — back image is scaled to match front image size
+
+            ZStack(alignment: .topLeading) {
+                // Anchor the ZStack to the full geometry
+                Color.clear
+                    .frame(width: size.width, height: size.height)
+
+                // Body image — inverted so the dark silhouette becomes white,
+                // then screen blend removes the black background so it floats
+                // cleanly against the dark app background.
                 Image(showFront ? "body_front" : "body_back")
                     .resizable()
-                    .scaledToFit()
+                    .aspectRatio(contentMode: .fit)
+                    .colorInvert()
+                    .blendMode(.screen)
                     .frame(width: imageRect.width, height: imageRect.height)
-                    .position(x: containerSize.width / 2, y: containerSize.height / 2)
-                
-                // Tappable regions, aligned to the rendered image bounds
-                ForEach(parts) { part in
-                    let regionPath = BodyRegionPaths.path(
-                        for: part, in: imageRect, isFront: showFront
-                    )
-                    
-                    regionPath
-                        .fill(fillColor(for: part))
-                        .overlay(
-                            regionPath
-                                .stroke(strokeColor(for: part), lineWidth: strokeWidth(for: part))
+                    .offset(x: imageRect.minX, y: imageRect.minY)
+
+                // Tap-anywhere overlay — covers the full image area.
+                // .onTapGesture(coordinateSpace:) is the standard, reliable
+                // API for capturing the tap location relative to a view.
+                Color.white.opacity(0.001)
+                    .frame(width: imageRect.width, height: imageRect.height)
+                    .contentShape(Rectangle())
+                    .onTapGesture(coordinateSpace: .local) { location in
+                        // Convert local tap (inside the overlay) to ZStack coords
+                        let zstackPoint = CGPoint(
+                            x: location.x + imageRect.minX,
+                            y: location.y + imageRect.minY
                         )
-                        .contentShape(regionPath)
-                        .onTapGesture {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                onTapPart(part)
-                            }
+                        handleTap(at: zstackPoint, in: imageRect, parts: parts)
+                    }
+                    .offset(x: imageRect.minX, y: imageRect.minY)
+
+                // Persistent injury markers — one per injured body part,
+                // anchored to the region center and colored by severity.
+                // Only drawn for parts visible on the current view (front/back).
+                ForEach(parts.filter { injuredParts[$0] != nil }, id: \.self) { part in
+                    if let severity = injuredParts[part] {
+                        let bounds = BodyRegionPaths.path(for: part, in: imageRect, isFront: showFront).boundingRect
+                        if !bounds.isEmpty {
+                            injuryMarker(severity: severity)
+                                .offset(x: bounds.midX - 24, y: bounds.midY - 24)
+                                .allowsHitTesting(false)
                         }
+                    }
                 }
-                
-                // Selected region label
-                if let selected = selectedPart,
-                   parts.contains(selected) {
+
+                // Transient tap marker — drawn at the most recent tap point
+                // to give immediate visual feedback while picking a region.
+                // Once saved as an injury, the persistent marker (above) takes over.
+                if let pt = tapPoint, selectedPart.flatMap({ injuredParts[$0] }) == nil {
+                    ZStack {
+                        Circle().fill(MIQColors.accentBlue.opacity(0.55))
+                        Circle().strokeBorder(.white, lineWidth: 3)
+                    }
+                    .frame(width: 56, height: 56)
+                    .shadow(color: .black.opacity(0.5), radius: 4, x: 0, y: 2)
+                    .offset(x: pt.x - 28, y: pt.y - 28)
+                    .allowsHitTesting(false)
+                }
+
+                if let selected = selectedPart, parts.contains(selected) {
                     regionLabel(for: selected, in: imageRect)
                 }
             }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
         }
         .aspectRatio(containerAspectRatio, contentMode: .fit)
+    }
+
+    // MARK: - Tap Handling
+
+    /// Hit-tests a tap location against all body-region polygons and
+    /// updates the selection. ALWAYS places the marker at the tap point
+    /// even if no region is hit, so the user gets visual feedback that
+    /// their tap registered.
+    private func handleTap(at location: CGPoint, in imageRect: CGRect, parts: [BodyPart]) {
+        print("[BodyDiagram] tap @ \(location), imageRect=\(imageRect)")
+
+        // Always show the marker at the tap point — visual feedback first.
+        withAnimation(.easeInOut(duration: 0.2)) {
+            tapPoint = location
+        }
+
+        // Then try to resolve which body part was hit.
+        var hitPart: BodyPart?
+        for part in parts {
+            let path = BodyRegionPaths.path(for: part, in: imageRect, isFront: showFront)
+            if path.contains(location) {
+                hitPart = part
+                break
+            }
+        }
+
+        // Fallback: nearest region center within a reasonable radius
+        if hitPart == nil {
+            var bestDistance = CGFloat.infinity
+            for part in parts {
+                let bounds = BodyRegionPaths.path(for: part, in: imageRect, isFront: showFront).boundingRect
+                guard !bounds.isEmpty else { continue }
+                let dx = location.x - bounds.midX
+                let dy = location.y - bounds.midY
+                let distance = (dx * dx + dy * dy).squareRoot()
+                if distance < bestDistance && distance < 100 {
+                    bestDistance = distance
+                    hitPart = part
+                }
+            }
+        }
+
+        if let part = hitPart {
+            print("[BodyDiagram] resolved part: \(part.displayName)")
+            withAnimation(.easeInOut(duration: 0.2)) {
+                onTapPart(part)
+            }
+        } else {
+            print("[BodyDiagram] no part resolved")
+        }
     }
     
     // MARK: - Image Rect Calculation
@@ -88,6 +173,25 @@ struct BodyDiagramView: View {
         return CGRect(x: x, y: y, width: imageWidth, height: imageHeight)
     }
     
+    // MARK: - Injury Marker
+
+    /// Persistent severity-colored circle marker that pins to an injury.
+    /// Rendered inside a 48pt frame; positioned by the caller.
+    private func injuryMarker(severity: Severity) -> some View {
+        ZStack {
+            Circle()
+                .fill(severity.color.opacity(0.55))
+            Circle()
+                .strokeBorder(severity.color, lineWidth: 3)
+            Image(systemName: severity.icon)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.4), radius: 1, x: 0, y: 1)
+        }
+        .frame(width: 48, height: 48)
+        .shadow(color: .black.opacity(0.5), radius: 4, x: 0, y: 2)
+    }
+
     // MARK: - Region Label
     
     /// Floating label showing the region name and primary muscle group.
@@ -116,29 +220,29 @@ struct BodyDiagramView: View {
     
     private func fillColor(for part: BodyPart) -> Color {
         if let severity = injuredParts[part] {
-            return severity.color.opacity(0.4)
+            return severity.color.opacity(0.55)
         } else if selectedPart == part {
-            return MIQColors.accentBlue.opacity(0.3)
+            return MIQColors.accentBlue.opacity(0.5)
         } else {
-            return Color.clear
+            return MIQColors.accentBlue.opacity(0.30)
         }
     }
-    
+
     private func strokeColor(for part: BodyPart) -> Color {
         if let severity = injuredParts[part] {
-            return severity.color.opacity(0.8)
+            return severity.color
         } else if selectedPart == part {
-            return MIQColors.accentBlue
+            return .white
         } else {
-            return Color.clear
+            return .white.opacity(0.9)
         }
     }
-    
+
     private func strokeWidth(for part: BodyPart) -> CGFloat {
         if selectedPart == part || injuredParts[part] != nil {
-            return 2
+            return 3
         }
-        return 0
+        return 2
     }
 }
 

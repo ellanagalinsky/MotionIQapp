@@ -48,7 +48,21 @@ struct WorkoutExercise: Codable, Identifiable, Equatable, Hashable {
     var restSeconds: Int
     var notes: String?
     var order: Int
-    
+
+    /// Prescribed working weight in pounds. Nil = bodyweight/band exercise
+    /// or a fresh exercise with no history. Driven by ProgressiveOverloadService
+    /// from the user's logged sessions in user_exercise_logs.
+    var prescribedWeightLbs: Double?
+
+    /// Optional RPE target (1–10). Used by Elite/wave-loading prescriptions
+    /// where intensity is anchored to perceived exertion instead of % 1RM.
+    var targetRPE: Int?
+
+    /// Movement tempo: eccentric-pause-concentric-top in seconds.
+    /// e.g. "3-1-1-0" = 3s lower, 1s pause, 1s lift, 0s top.
+    /// For rehab: "slow eccentric", "isometric hold", etc.
+    var tempo: String?
+
     init(
         id: UUID = UUID(),
         exercise: Exercise,
@@ -56,7 +70,10 @@ struct WorkoutExercise: Codable, Identifiable, Equatable, Hashable {
         reps: String = "8-12",
         restSeconds: Int = 90,
         notes: String? = nil,
-        order: Int = 0
+        order: Int = 0,
+        prescribedWeightLbs: Double? = nil,
+        targetRPE: Int? = nil,
+        tempo: String? = nil
     ) {
         self.id = id
         self.exercise = exercise
@@ -65,6 +82,24 @@ struct WorkoutExercise: Codable, Identifiable, Equatable, Hashable {
         self.restSeconds = restSeconds
         self.notes = notes
         self.order = order
+        self.prescribedWeightLbs = prescribedWeightLbs
+        self.targetRPE = targetRPE
+        self.tempo = tempo
+    }
+
+    /// Codable backward-compat — older payloads won't have the weight fields.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.exercise = try c.decode(Exercise.self, forKey: .exercise)
+        self.sets = try c.decode(Int.self, forKey: .sets)
+        self.reps = try c.decode(String.self, forKey: .reps)
+        self.restSeconds = try c.decode(Int.self, forKey: .restSeconds)
+        self.notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        self.order = try c.decode(Int.self, forKey: .order)
+        self.prescribedWeightLbs = try c.decodeIfPresent(Double.self, forKey: .prescribedWeightLbs)
+        self.targetRPE = try c.decodeIfPresent(Int.self, forKey: .targetRPE)
+        self.tempo = try c.decodeIfPresent(String.self, forKey: .tempo)
     }
 }
 

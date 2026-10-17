@@ -1,46 +1,67 @@
 import SwiftUI
 
+// MARK: - New `miq*` Font Scale
+
+extension Font {
+
+    // MARK: Display — hero numbers, large stats
+
+    static let miqDisplay   = Font.system(size: 48, weight: .black,    design: .default)
+    static let miqDisplaySm = Font.system(size: 34, weight: .bold,     design: .default)
+
+    // MARK: Flow screens — one big question per screen, set in rounded type
+
+    static let miqHero    = Font.system(size: 40, weight: .heavy, design: .rounded)
+    static let miqTitle   = Font.system(size: 30, weight: .bold,  design: .rounded)
+    static let miqEyebrow = Font.system(size: 12, weight: .bold,  design: .default)
+
+    // MARK: Headlines
+
+    static let miqH1 = Font.system(size: 28, weight: .bold,     design: .default)
+    static let miqH2 = Font.system(size: 22, weight: .semibold, design: .default)
+    static let miqH3 = Font.system(size: 18, weight: .semibold, design: .default)
+    static let miqH4 = Font.system(size: 16, weight: .semibold, design: .default)
+
+    // MARK: Body
+
+    static let miqBody       = Font.system(size: 16, weight: .regular, design: .default)
+    static let miqBodyMed    = Font.system(size: 16, weight: .medium,  design: .default)
+    static let miqBodySm     = Font.system(size: 14, weight: .regular, design: .default)
+    static let miqBodySmMed  = Font.system(size: 14, weight: .medium,  design: .default)
+
+    // MARK: Label / Caption
+
+    static let miqLabel   = Font.system(size: 12, weight: .medium,  design: .default)
+    static let miqCaption = Font.system(size: 11, weight: .regular, design: .default)
+
+    // MARK: Monospaced — weights, reps, numbers
+
+    static let miqMono   = Font.system(size: 16, weight: .semibold, design: .monospaced)
+    static let miqMonoLg = Font.system(size: 24, weight: .bold,     design: .monospaced)
+    static let miqMonoSm = Font.system(size: 13, weight: .medium,   design: .monospaced)
+}
+
+// MARK: - Legacy MIQTypography namespace (kept so existing views compile)
+
 enum MIQTypography {
-    // MARK: - Tier 1: Title
+    // Tier 1: Title
+    static let largeTitle  = Font.miqDisplaySm
+    static let title       = Font.miqH1
 
-    /// Large hero text (onboarding, empty states)
-    static let largeTitle = DesignSystem.Typography.largeTitle
+    // Tier 2: Section
+    static let headline    = Font.miqH4
+    static let title3      = Font.miqH3
+    static let subheadline = Font.miqBodySmMed
 
-    /// Screen headers
-    static let title = DesignSystem.Typography.title
+    // Tier 3: Body
+    static let body        = Font.miqBody
+    static let callout     = Font.miqBodySm
 
-    // MARK: - Tier 2: Section
+    // Tier 4: Caption
+    static let caption     = Font.miqCaption
 
-    /// Card titles, sub-headers, bold labels
-    static let headline = DesignSystem.Typography.headline
-
-    /// Sub-section titles (maps to title tier for backward compat)
-    static let title3 = Font.system(size: 20, weight: .semibold, design: .default)
-
-    /// Secondary labels
-    static let subheadline = DesignSystem.Typography.subheadline
-
-    // MARK: - Tier 3: Body
-
-    /// Standard body text
-    static let body = DesignSystem.Typography.body
-
-    /// Secondary body — descriptions
-    static let callout = DesignSystem.Typography.callout
-
-    // MARK: - Tier 4: Caption
-
-    /// Small labels, tags, timestamps
-    static let caption = DesignSystem.Typography.caption
-
-    // MARK: - Specialized
-
-    /// Numbers, stats, timers
-    static let metric = DesignSystem.Typography.metric
-
-    /// Smaller metrics (sets, reps)
-    static let metricSmall = DesignSystem.Typography.metricSmall
-
-    /// Timer display
-    static let timer = DesignSystem.Typography.timer
+    // Specialized
+    static let metric      = Font.miqMonoLg
+    static let metricSmall = Font.miqMono
+    static let timer       = Font.miqDisplaySm
 }

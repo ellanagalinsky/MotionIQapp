@@ -34,4 +34,15 @@ enum ExperienceLevel: String, Codable, CaseIterable, Identifiable, Hashable {
         case .elite: "trophy"
         }
     }
+
+    /// Numeric rank for comparison — used by Goal.isAvailable() to gate
+    /// intermediate+ programs (athletic performance, return to sport).
+    var rank: Int {
+        switch self {
+        case .beginner: 0
+        case .intermediate: 1
+        case .advanced: 2
+        case .elite: 3
+        }
+    }
 }

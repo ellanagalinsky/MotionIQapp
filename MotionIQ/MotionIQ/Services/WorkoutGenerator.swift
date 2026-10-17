@@ -13,6 +13,62 @@ struct WorkoutItem: Identifiable {
     /// The human-readable reason for the substitution (e.g. "Safer for shoulder injury").
     /// Nil when `isSubstitution` is false.
     var modificationReason: String? = nil
+
+    /// Recommended working weight (lbs) carried from the program prescription.
+    var prescribedWeightLbs: Double? = nil
+}
+
+/// Focus area of a generated workout. Caller passes this so the generator
+/// can avoid injecting unrelated patterns (no push exercises in a "Lower
+/// Body" session) and can filter the supplemental pool to match.
+enum SplitFocus {
+    case general
+    case upperBody
+    case lowerBody
+    case push
+    case pull
+    case rehab
+    case mobility
+    /// Hybrid: rehab Block A followed by full-body strength that is filtered
+    /// through injury tolerance. Used for "Rehab + Full Body" days in the
+    /// rehabStrength program goal where the user wants both therapeutic and
+    /// compound work in the same session.
+    case rehabFullBody
+
+    /// True if push patterns belong in this split.
+    var allowsPush: Bool {
+        switch self {
+        case .general, .upperBody, .push, .rehabFullBody: true
+        case .lowerBody, .pull, .rehab, .mobility:        false
+        }
+    }
+    /// True if pull patterns belong in this split.
+    var allowsPull: Bool {
+        switch self {
+        case .general, .upperBody, .pull, .rehabFullBody: true
+        case .lowerBody, .push, .rehab, .mobility:        false
+        }
+    }
+    /// True if leg patterns (squat/hinge/lunge) belong in this split.
+    var allowsLegs: Bool {
+        switch self {
+        case .general, .lowerBody, .rehabFullBody:         true
+        case .upperBody, .push, .pull, .rehab, .mobility:  false
+        }
+    }
+
+    /// Derives the split focus from a workout name. Falls back to .general.
+    static func fromWorkoutName(_ name: String) -> SplitFocus {
+        let n = name.lowercased()
+        if n.contains("rehab + full") || n.contains("rehab + strength") { return .rehabFullBody }
+        if n.contains("upper") { return .upperBody }
+        if n.contains("lower") || n.contains("leg") { return .lowerBody }
+        if n.contains("push") { return .push }
+        if n.contains("pull") { return .pull }
+        if n.contains("rehab") { return .rehab }
+        if n.contains("mobility") || n.contains("recovery") { return .mobility }
+        return .general
+    }
 }
 
 struct WorkoutGenerator {
@@ -39,7 +95,9 @@ struct WorkoutGenerator {
         goal: TrainingGoal,
         injuries: [Injury] = [],
         substitutions: [UUID: Substitution] = [:],
-        injuryTolerance: InjuryTolerance = .none
+        injuryTolerance: InjuryTolerance = .none,
+        splitFocus: SplitFocus = .general,
+        excludedExerciseIDs: Set<UUID> = []
     ) -> [WorkoutItem] {
         guard !exercises.isEmpty else { return [] }
 
@@ -64,28 +122,74 @@ struct WorkoutGenerator {
         }
 
         // Clinical contraindication filter — excludes exercises that load
-        // injured or kinetically-linked muscle groups. Checks both primary
-        // and secondary muscles plus exercise traits (impact, spinal load,
-        // explosive movements).
-        var safePool = exercises
+        // injured or kinetically-linked muscle groups. Checks:
+        //   1. Biomechanical cap hard-block (cervical/lumbar/axial/etc.) —
+        //      catches indirect loading patterns (overhead press loads neck
+        //      even though .neck isn't a listed muscle).
+        //   2. Primary/secondary muscle overlap with contraindicated muscles.
+        //   3. Exercise trait check (high impact, high spinal load, explosive).
+        // First-pass exclusion: strip exercises the caller has already
+        // used elsewhere in the week. Applied BEFORE pool building so
+        // both the user pool and the static supplemental list are filtered.
+        var safePool = exercises.filter { !excludedExerciseIDs.contains($0.id) }
         if !injuries.isEmpty {
             let contraindicatedMuscles = clinicallyContraindicatedMuscles(for: injuries)
-            safePool = exercises.filter { exercise in
+            safePool = safePool.filter { exercise in
                 let exerciseMuscles = Set(exercise.primaryMuscleGroups + exercise.secondaryMuscleGroups)
-                return exerciseMuscles.isDisjoint(with: contraindicatedMuscles)
+                return !injuryTolerance.isHardBlocked(for: exercise)
+                    && exerciseMuscles.isDisjoint(with: contraindicatedMuscles)
                     && !Self.isExerciseTraitUnsafe(exercise, for: injuries)
             }
 
-            let poolNames = Set(safePool.map { $0.name.lowercased() })
-            let safeSupplemental = Self.supplementalExercises.filter { exercise in
-                let exerciseMuscles = Set(exercise.primaryMuscleGroups + exercise.secondaryMuscleGroups)
-                return exerciseMuscles.isDisjoint(with: contraindicatedMuscles)
-                    && !Self.isExerciseTraitUnsafe(exercise, for: injuries)
-                    && !poolNames.contains(exercise.name.lowercased())
-            }
-            safePool += safeSupplemental
+            // Note: Previously appended a hardcoded `supplementalExercises`
+            // list of ~75 in-app entries to widen the pool. Removed so
+            // Supabase is the single source of strength exercises.
+            // Augment with the OpenAI `generateStrengthExercises` Edge
+            // Function (Phase 2 — call site lives in ProgramBuilderViewModel).
 
+            // Last-resort relaxation: if exclusion + injury filters
+            // emptied the pool, drop the exclusion so the day isn't blank.
             if safePool.isEmpty { safePool = exercises }
+        }
+
+        // Hard filter: in body-part-specific splits, drop any exercise
+        // whose pattern doesn't belong (e.g. push in Lower Body).
+        //
+        // When the filter empties the pool (e.g. user's injury hard-blocked
+        // every leg exercise), fall back to recovery exercises that STILL
+        // target the right region — so a Lower Body day with knee injury
+        // gets knee rehab, not shoulder rehab.
+        if splitFocus != .general {
+            let onSplit = safePool.filter { Self.matchesSplitFocus($0, focus: splitFocus) }
+            if !onSplit.isEmpty {
+                safePool = onSplit
+            } else {
+                safePool = safePool.filter { ex in
+                    let isRecovery = ex.isRehab || ex.isPrehab
+                        || ex.pattern == .rehab || ex.pattern == .mobility
+                    guard isRecovery else { return false }
+                    // Region-aware recovery fallback
+                    switch splitFocus {
+                    case .lowerBody, .pull:
+                        let primary = ex.primaryMuscleGroups
+                        return primary.contains { $0.isLowerBody }
+                            || splitFocus == .pull
+                    case .upperBody, .push:
+                        let primary = ex.primaryMuscleGroups
+                        return primary.contains { $0.isUpperBody }
+                    default:
+                        return true
+                    }
+                }
+                // Last-resort: if region-aware recovery is also empty, allow ANY
+                // recovery exercise so the user isn't left with a blank workout.
+                if safePool.isEmpty {
+                    safePool = exercises.filter {
+                        $0.isRehab || $0.isPrehab
+                        || $0.pattern == .rehab || $0.pattern == .mobility
+                    }
+                }
+            }
         }
 
         let config = programConfig(for: goal)
@@ -100,8 +204,10 @@ struct WorkoutGenerator {
         let selected = selectBalanced(
             from: pool,
             targetCount: targetCount,
+            goal: goal,
             injuries: injuries,
-            injuryTolerance: injuryTolerance
+            injuryTolerance: injuryTolerance,
+            splitFocus: splitFocus
         )
 
         return selected.map { exercise in
@@ -360,18 +466,17 @@ struct WorkoutGenerator {
             && !Self.isExerciseTraitUnsafe(ex, for: injuries)
         }
 
-        let poolNames = Set(strengthPool.map { $0.name.lowercased() })
-        let safeSupplemental = Self.supplementalExercises.filter { ex in
-            let muscles = Set(ex.primaryMuscleGroups + ex.secondaryMuscleGroups)
-            return muscles.isDisjoint(with: contraindicatedMuscles)
-                && !Self.isExerciseTraitUnsafe(ex, for: injuries)
-                && !poolNames.contains(ex.name.lowercased())
-        }
-        let fullStrengthPool = strengthPool + safeSupplemental
+        // Supabase is the only source — no hardcoded supplemental pool.
+        // If the Supabase pool is short for this split, the AI augmenter
+        // (Phase 2) tops it up before calling this method.
+        let fullStrengthPool = strengthPool
 
+        // Rehab + Strength days carry real strength volume: 4–7 lifts,
+        // tier-ordered so compounds lead (see selectBalanced).
         let strengthSelected = selectBalanced(
             from: fullStrengthPool,
-            targetCount: max(3, 6 - rehabItems.count),
+            targetCount: max(4, 7 - rehabItems.count),
+            goal: .strength,
             injuries: injuries,
             injuryTolerance: injuryTolerance
         )
@@ -533,73 +638,6 @@ struct WorkoutGenerator {
                  impactLevel: "Low", spinalLoad: "Low", isRehab: true),
     ]
 
-    // MARK: - Supplemental Science-Based Exercises
-
-    /// Curated exercises from exercise science literature that supplement
-    /// the database pool. Merged during workout generation when injuries
-    /// reduce the available exercise count.
-    ///
-    /// Sources:
-    /// - Schoenfeld et al. (2010, 2014) — EMG activation studies
-    /// - Contreras et al. (2015) — Hip thrust glute activation
-    /// - McGill (2010) — Core stability "Big 3"
-    /// - NSCA Exercise Technique Manual, 4th ed.
-    static let supplementalExercises: [Exercise] = [
-        // Upper Push
-        Exercise(name: "Dumbbell Incline Press", movementPattern: "push", movementTags: ["compound"],
-                 primaryMuscles: ["Pectorals", "Anterior Deltoid"], secondaryMuscles: ["Triceps"],
-                 equipment: ["Dumbbell", "Bench"], difficulty: "Intermediate", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Cable Chest Fly", movementPattern: "push", movementTags: ["isolation"],
-                 primaryMuscles: ["Pectorals"], secondaryMuscles: ["Anterior Deltoid"],
-                 equipment: ["Cable Machine"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Dumbbell Lateral Raise", movementPattern: "push", movementTags: ["isolation"],
-                 primaryMuscles: ["Lateral Deltoid"], secondaryMuscles: ["Trapezius"],
-                 equipment: ["Dumbbell"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Cable Tricep Pushdown", movementPattern: "push", movementTags: ["isolation"],
-                 primaryMuscles: ["Triceps"], equipment: ["Cable Machine"],
-                 difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-
-        // Upper Pull
-        Exercise(name: "Seated Cable Row", movementPattern: "pull", movementTags: ["compound"],
-                 primaryMuscles: ["Latissimus Dorsi", "Rhomboids"], secondaryMuscles: ["Biceps", "Trapezius"],
-                 equipment: ["Cable Machine"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Face Pull", movementPattern: "pull", movementTags: ["isolation"],
-                 primaryMuscles: ["Posterior Deltoid", "Rotator Cuff"], secondaryMuscles: ["Trapezius", "Rhomboids"],
-                 equipment: ["Cable Machine"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Dumbbell Hammer Curl", movementPattern: "pull", movementTags: ["isolation"],
-                 primaryMuscles: ["Biceps", "Brachialis"], secondaryMuscles: ["Forearms"],
-                 equipment: ["Dumbbell"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-
-        // Lower Body — Hinge
-        Exercise(name: "Cable Pull-Through", movementPattern: "hinge", movementTags: ["compound"],
-                 primaryMuscles: ["Glutes", "Hamstrings"], secondaryMuscles: ["Lower Back"],
-                 equipment: ["Cable Machine"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Barbell Hip Thrust", movementPattern: "hinge", movementTags: ["compound"],
-                 primaryMuscles: ["Glutes"], secondaryMuscles: ["Hamstrings", "Core"],
-                 equipment: ["Barbell", "Bench"], difficulty: "Intermediate", impactLevel: "Low", spinalLoad: "Low"),
-
-        // Lower Body — Squat / Machine
-        Exercise(name: "Leg Press", movementPattern: "squat", movementTags: ["compound", "machine"],
-                 primaryMuscles: ["Quadriceps", "Glutes"], secondaryMuscles: ["Hamstrings"],
-                 equipment: ["Machine"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Machine Leg Curl", movementPattern: "hinge", movementTags: ["isolation", "machine"],
-                 primaryMuscles: ["Hamstrings"], secondaryMuscles: ["Calves"],
-                 equipment: ["Machine"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Seated Calf Raise", movementPattern: "squat", movementTags: ["isolation"],
-                 primaryMuscles: ["Calves"], equipment: ["Machine"],
-                 difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-
-        // Core — McGill Big 3 + Anti-rotation
-        Exercise(name: "Dead Bug", movementPattern: "core", movementTags: ["isolation"],
-                 primaryMuscles: ["Core"], secondaryMuscles: ["Hip Flexors"],
-                 equipment: ["Bodyweight"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Pallof Press", movementPattern: "core", movementTags: ["isolation"],
-                 primaryMuscles: ["Core", "Obliques"], equipment: ["Cable Machine"],
-                 difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-        Exercise(name: "Bird Dog", movementPattern: "core", movementTags: ["isolation"],
-                 primaryMuscles: ["Core", "Lower Back"], secondaryMuscles: ["Glutes"],
-                 equipment: ["Bodyweight"], difficulty: "Beginner", impactLevel: "Low", spinalLoad: "Low"),
-    ]
 
     // MARK: - Clinical Contraindication Mapping
 
@@ -692,6 +730,52 @@ struct WorkoutGenerator {
         }
     }
 
+    /// True if this exercise belongs in the given split focus.
+    ///
+    /// **Critical**: rehab/prehab/mobility exercises must ALSO target the
+    /// correct body region. Previously a blanket exemption let shoulder
+    /// rehab (Rotator Cuff IR Iso, Scapular Wall Slide) leak into Lower
+    /// Body sessions. Now every exercise has to pass on pattern OR muscle
+    /// region, regardless of its rehab flag.
+    ///
+    /// `.general` accepts anything. `.rehab` / `.mobility` focuses accept
+    /// any rehab-tagged exercise (those splits are recovery-only by design).
+    static func matchesSplitFocus(_ exercise: Exercise, focus: SplitFocus) -> Bool {
+        switch focus {
+        case .general, .rehabFullBody:
+            // `.rehabFullBody` is a hybrid: rehab Block A + full-body
+            // strength filtered through injury tolerance. Accept any
+            // exercise here — the injury filter upstream decides safety.
+            return true
+        case .upperBody:
+            let upper: Set<MovementPattern> = [.push, .pull]
+            if upper.contains(exercise.pattern) { return true }
+            let primary = exercise.primaryMuscleGroups
+            return !primary.isEmpty && primary.allSatisfy { $0.isUpperBody }
+        case .lowerBody:
+            let lower: Set<MovementPattern> = [.squat, .hinge, .lunge]
+            if lower.contains(exercise.pattern) { return true }
+            // Strict: all primary movers must be lower-body muscles —
+            // catches upper-body rehab tagged exercises like Rotator Cuff IR.
+            let primary = exercise.primaryMuscleGroups
+            return !primary.isEmpty && primary.allSatisfy { $0.isLowerBody }
+        case .push:
+            if exercise.pattern == .push { return true }
+            let pushSet: Set<MuscleGroup> = [.chest, .shoulders, .triceps]
+            let primary = exercise.primaryMuscleGroups
+            return !primary.isEmpty && primary.allSatisfy { pushSet.contains($0) }
+        case .pull:
+            if exercise.pattern == .pull { return true }
+            let pullSet: Set<MuscleGroup> = [.lats, .upperBack, .rhomboids, .biceps]
+            let primary = exercise.primaryMuscleGroups
+            return !primary.isEmpty && primary.allSatisfy { pullSet.contains($0) }
+        case .rehab, .mobility:
+            // Recovery-focused splits — only allow recovery-tagged exercises.
+            return exercise.isRehab || exercise.isPrehab
+                || exercise.pattern == .rehab || exercise.pattern == .mobility
+        }
+    }
+
     /// Returns true if the exercise's traits make it unsafe given the
     /// injury set, independent of which muscles it targets.
     ///
@@ -744,14 +828,18 @@ struct WorkoutGenerator {
         from filterResult: FilterResult,
         goal: TrainingGoal,
         injuries: [Injury] = [],
-        injuryTolerance: InjuryTolerance = .none
+        injuryTolerance: InjuryTolerance = .none,
+        splitFocus: SplitFocus = .general,
+        excludedExerciseIDs: Set<UUID> = []
     ) -> [WorkoutItem] {
         generateWorkout(
             from: filterResult.exercises,
             goal: goal,
             injuries: injuries,
             substitutions: filterResult.substitutions,
-            injuryTolerance: injuryTolerance
+            injuryTolerance: injuryTolerance,
+            splitFocus: splitFocus,
+            excludedExerciseIDs: excludedExerciseIDs
         )
     }
 
@@ -765,13 +853,44 @@ struct WorkoutGenerator {
     /// 2. No more than 2 exercises with the same movement pattern.
     /// 3. When injuries exist, prefer exercises that don't target injured muscles.
     /// 4. Final count stays within 4–6.
+    /// Stable tier-first ordering for strength days. Within a tier the
+    /// incoming order (safety score / shuffle) is preserved, so variety and
+    /// injury ranking still apply — the tier only decides which *class* of
+    /// exercise gets first claim on a slot. Tier-4 regressions (chair squat,
+    /// wall sit…) are dropped entirely when the pool has enough real strength
+    /// work, so they only appear as a last resort.
+    static func tierOrdered(_ pool: [Exercise], strengthDay: Bool) -> [Exercise] {
+        guard strengthDay else { return pool }
+        let ranked = pool.enumerated()
+            .sorted { a, b in
+                let ta = a.element.effectiveStrengthTier, tb = b.element.effectiveStrengthTier
+                return ta != tb ? ta < tb : a.offset < b.offset
+            }
+            .map(\.element)
+        let real = ranked.filter { $0.effectiveStrengthTier <= 3 }
+        return real.count >= 6 ? real : ranked
+    }
+
     private func selectBalanced(
-        from pool: [Exercise],
+        from rawPool: [Exercise],
         targetCount: Int,
+        goal: TrainingGoal,
         injuries: [Injury],
-        injuryTolerance: InjuryTolerance = .none
+        injuryTolerance: InjuryTolerance = .none,
+        splitFocus: SplitFocus = .general
     ) -> [Exercise] {
-        let count = max(4, min(targetCount, 7))
+        // Raised cap from 7 to 12 so advanced/elite strength programs can
+        // fill all 5 blocks (compound primary + unilateral compound +
+        // isometric + isolation + prehab). Caller controls the actual
+        // target via `targetCount`; this just lifts the ceiling.
+        let count = max(4, min(targetCount, 12))
+
+        // Tier 1 → 4 ordering on strength days (goal-driven, not just split):
+        // the contraindication guard has already removed unsafe lifts, so the
+        // heaviest *remaining* compounds lead the session.
+        let strengthDay = goal != .rehab
+            && splitFocus != .rehab && splitFocus != .mobility && splitFocus != .rehabFullBody
+        let pool = Self.tierOrdered(rawPool, strengthDay: strengthDay)
         let injuredMuscles = clinicallyContraindicatedMuscles(for: injuries)
         let hasInjuries = !injuredMuscles.isEmpty
 
@@ -779,7 +898,7 @@ struct WorkoutGenerator {
         var patternCounts: [MovementPattern: Int] = [:]
         var usedIDs: Set<UUID> = []
         var compoundCount = 0
-        let maxCompounds = 4
+        let maxCompounds = 5
 
         // Helper: whether the exercise can still be added
         func canAdd(_ exercise: Exercise) -> Bool {
@@ -802,13 +921,99 @@ struct WorkoutGenerator {
             }
         }
 
-        // Step 1: Guarantee at least 1 push
-        if let push = pool.first(where: { $0.pattern == .push && canAdd($0) }) {
+        // Step 0: Reserve slots for isometric + unilateral exercises.
+        // CAP combined iso+uni at 40% of the session — compound strength
+        // must keep at least 60% of slots so the workout has substance.
+        // For an 8-exercise session: max 1–2 iso + max 1–2 uni, leaving
+        // 4–6 slots for compound strength.
+        let phase = RehabPhaseEngine.worstPhase(across: injuries)
+        let isoCount = IsometricSelector.isometricSlotCount(
+            injuries: injuries, rehabPhase: phase,
+            goal: goal,
+            experienceLevel: .intermediate
+        )
+        let uniCount = UnilateralSelector.unilateralSlotCount(
+            injuries: injuries,
+            goal: goal,
+            experienceLevel: .intermediate
+        )
+
+        // Each block capped at ~20% of session, total accessory work
+        // stays under 40% so strength compounds remain the focus.
+        let isoSlots = min(isoCount, max(1, count / 5))   // ~20%
+        let uniSlots = min(uniCount, max(1, count / 5))   // ~20%
+
+        // Acute phase is the exception — everything should be isometric/
+        // mobility so we let isometrics fill the whole session.
+        let finalIsoSlots = (phase == .acute && !injuries.isEmpty)
+            ? max(isoCount, count) : isoSlots
+
+        // Isometric block — target injury-adjacent muscles when relevant
+        if finalIsoSlots > 0 {
+            let targets = Set(injuries.flatMap(\.affectedMuscleGroups))
+            let isometrics = IsometricSelector.selectIsometrics(
+                from: pool, injuries: injuries,
+                targetMuscles: targets,
+                count: finalIsoSlots
+            )
+            for ex in isometrics where canAdd(ex) {
+                add(ex)
+            }
+        }
+
+        // Unilateral block — uninjured side leads per UnilateralSelector.
+        // Bulgarian Split Squat / Single-Leg RDL count as compound for
+        // lower-body sessions even though they're tagged unilateral.
+        if uniSlots > 0 {
+            let targets = Set(pool.flatMap(\.primaryMuscleGroups))
+            let unis = UnilateralSelector.selectUnilaterals(
+                from: pool, injuries: injuries,
+                targetMuscles: targets,
+                experienceLevel: .intermediate,
+                count: uniSlots
+            )
+            for ex in unis where canAdd(ex) {
+                add(ex)
+            }
+        }
+
+        // Step 0.5: Guarantee compound primary lifts for strength splits.
+        // Always secured BEFORE the generic fill so the session's backbone
+        // is real strength movements, not accessories.
+        // Full body (.general) and upper body need more compounds than single-
+        // muscle splits — target 5 for full body, 4 for upper, 3 for push/pull.
+        let isStrengthDay = splitFocus != .rehab && splitFocus != .mobility
+        if isStrengthDay {
+            let compoundTarget: Int
+            switch splitFocus {
+            case .general:              compoundTarget = 5
+            case .upperBody:            compoundTarget = 4
+            default:                    compoundTarget = 3
+            }
+            let compoundCandidates = pool.filter { ex in
+                MovementProfiles.profile(for: ex.pattern).isCompound
+                && !ex.isRehab && !ex.isPrehab
+                && (splitFocus == .general || Self.matchesSplitFocus(ex, focus: splitFocus))
+            }
+            var compoundsAdded = 0
+            for ex in compoundCandidates where canAdd(ex) {
+                if compoundsAdded >= compoundTarget { break }
+                add(ex)
+                compoundsAdded += 1
+            }
+        }
+
+        // Step 1: Guarantee at least 1 push — only when split allows it.
+        // Lower-Body / Pull / Rehab / Mobility sessions skip this so the
+        // selector doesn't sneak a bench press into leg day.
+        if splitFocus.allowsPush,
+           let push = pool.first(where: { $0.pattern == .push && canAdd($0) }) {
             add(push)
         }
 
-        // Step 2: Guarantee at least 1 pull
-        if let pull = pool.first(where: { $0.pattern == .pull && canAdd($0) }) {
+        // Step 2: Guarantee at least 1 pull — same split-aware gating.
+        if splitFocus.allowsPull,
+           let pull = pool.first(where: { $0.pattern == .pull && canAdd($0) }) {
             add(pull)
         }
 
@@ -879,6 +1084,95 @@ struct WorkoutGenerator {
         let isolationReps: String
     }
 
+    /// Returns the target exercise count for a given goal + experience tier.
+    /// Used by ProgramBuilderViewModel when building the AI context.
+    func exerciseCount(for goal: TrainingGoal, experienceLevel: ExperienceLevel) -> Int {
+        programConfig(for: goal, experienceLevel: experienceLevel).exerciseCount
+    }
+
+    /// Applies experience-tier constraints on top of the goal config.
+    /// Beginner: hard-cap exercise count, restrict to stable/low-load
+    ///   machines/bodyweight. Linear progression.
+    /// Intermediate: balanced count + all equipment.
+    /// Advanced/Elite: full pool, more compound work.
+    private func programConfig(
+        for goal: TrainingGoal,
+        experienceLevel: ExperienceLevel
+    ) -> ProgramConfig {
+        let base = programConfig(for: goal)
+
+        // Per-tier target counts driven by the spec:
+        //   Beginner:     5–6 (strength) / 6–7 (hypertrophy)
+        //   Intermediate: 7–8 / 8–9
+        //   Advanced:     8–10 / 10–12
+        //   Elite:        9–12 / 10–12
+        let count: Int
+        switch (goal, experienceLevel) {
+        case (.strength, .beginner):       count = 6
+        case (.strength, .intermediate):   count = 8
+        case (.strength, .advanced):       count = 10
+        case (.strength, .elite):          count = 12
+
+        case (.hypertrophy, .beginner):    count = 7
+        case (.hypertrophy, .intermediate): count = 9
+        case (.hypertrophy, .advanced):    count = 12
+        case (.hypertrophy, .elite):       count = 12
+
+        case (.rehabStrength, _):          count = 8
+        case (.rehab, _):                  count = 6
+        case (.conditioning, _):           count = 8
+        }
+
+        switch experienceLevel {
+        case .beginner:
+            return ProgramConfig(
+                exerciseCount: count,
+                preferenceFilter: { ex in
+                    // Beginners stay on stable, low-impact movements
+                    let okLoad = ex.cervicalLoad <= 4 && ex.lumbarLoad <= 4
+                        && ex.stabilityDemand <= 4 && ex.impactLoad <= 4
+                    let okEquip = ex.equipment.contains(where: { eq in
+                        let l = eq.lowercased()
+                        return l.contains("machine") || l.contains("cable")
+                            || l.contains("bodyweight") || l.contains("smith")
+                    })
+                    return (okLoad && okEquip) || ex.isRehab || ex.isPrehab
+                },
+                // ~10 hard sets/muscle/week is near-maximal for novices;
+                // 8-12 reps at 2-3 RIR balances motor learning and stimulus.
+                compoundSets: 3, compoundReps: "8-12",
+                isolationSets: 2, isolationReps: "10-15"
+            )
+        case .intermediate:
+            return ProgramConfig(
+                exerciseCount: count,
+                preferenceFilter: base.preferenceFilter,
+                compoundSets: max(3, base.compoundSets),
+                compoundReps: base.compoundReps,
+                isolationSets: base.isolationSets,
+                isolationReps: base.isolationReps
+            )
+        case .advanced:
+            return ProgramConfig(
+                exerciseCount: count,
+                preferenceFilter: base.preferenceFilter,
+                compoundSets: base.compoundSets + 1,
+                compoundReps: base.compoundReps,
+                isolationSets: base.isolationSets,
+                isolationReps: base.isolationReps
+            )
+        case .elite:
+            return ProgramConfig(
+                exerciseCount: count,
+                preferenceFilter: base.preferenceFilter,
+                compoundSets: base.compoundSets + 1,
+                compoundReps: base.compoundReps,
+                isolationSets: base.isolationSets,
+                isolationReps: base.isolationReps
+            )
+        }
+    }
+
     private func programConfig(for goal: TrainingGoal) -> ProgramConfig {
         switch goal {
         case .rehab:
@@ -892,33 +1186,39 @@ struct WorkoutGenerator {
             )
 
         case .strength:
+            // ≥80% 1RM (≤6 reps) is superior for maximal strength; accessories
+            // sit in the 6-10 zone to build the muscle behind the lift.
             return ProgramConfig(
                 exerciseCount: 7,
                 preferenceFilter: { $0.isCompound },
                 compoundSets: 4,
-                compoundReps: "5-8",
+                compoundReps: "3-6",
                 isolationSets: 3,
-                isolationReps: "6-8"
+                isolationReps: "6-10"
             )
 
         case .hypertrophy:
+            // Load is largely irrelevant from 6-30 reps near failure; 6-10 on
+            // compounds and 8-15 on isolations is the most time/fatigue-efficient.
             return ProgramConfig(
                 exerciseCount: 7,
                 preferenceFilter: { $0.isCompound || $0.isIsolation },
                 compoundSets: 4,
-                compoundReps: "8-12",
+                compoundReps: "6-10",
                 isolationSets: 3,
-                isolationReps: "10-12"
+                isolationReps: "8-15"
             )
 
         case .conditioning:
+            // Resistance work is still trained near failure at moderate reps;
+            // the conditioning stimulus is delivered by cardio, not by 20-rep sets.
             return ProgramConfig(
                 exerciseCount: 7,
                 preferenceFilter: { !$0.isIsometric && !$0.isRehab },
                 compoundSets: 3,
-                compoundReps: "12-20",
+                compoundReps: "8-12",
                 isolationSets: 3,
-                isolationReps: "15-20"
+                isolationReps: "12-15"
             )
 
         case .rehabStrength:

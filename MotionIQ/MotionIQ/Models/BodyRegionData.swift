@@ -21,12 +21,15 @@ enum BodyRegionData {
         TappableBodyRegion(
             name: "Left Shoulder",
             muscle: .shoulders,
+            // Anchored over the left deltoid: pulled inward from the silhouette
+            // edge and dropped so the marker center lands on muscle,
+            // not on empty space outside the body.
             points: [
-                CGPoint(x: 0.29, y: 0.13),
-                CGPoint(x: 0.38, y: 0.13),
-                CGPoint(x: 0.39, y: 0.17),
-                CGPoint(x: 0.34, y: 0.19),
-                CGPoint(x: 0.28, y: 0.17)
+                CGPoint(x: 0.33, y: 0.18),
+                CGPoint(x: 0.41, y: 0.18),
+                CGPoint(x: 0.42, y: 0.22),
+                CGPoint(x: 0.38, y: 0.25),
+                CGPoint(x: 0.33, y: 0.22)
             ],
             side: .front,
             bodySide: .left
@@ -126,11 +129,13 @@ enum BodyRegionData {
         TappableBodyRegion(
             name: "Left Ankle",
             muscle: .calves,
+            // Pulled inward toward centerline and dropped lower so the
+            // marker sits over the ankle joint, not the lower calf.
             points: [
-                CGPoint(x: 0.39, y: 0.84),
-                CGPoint(x: 0.44, y: 0.84),
-                CGPoint(x: 0.44, y: 0.89),
-                CGPoint(x: 0.39, y: 0.89)
+                CGPoint(x: 0.41, y: 0.87),
+                CGPoint(x: 0.46, y: 0.87),
+                CGPoint(x: 0.46, y: 0.92),
+                CGPoint(x: 0.41, y: 0.92)
             ],
             side: .front,
             bodySide: .left
@@ -139,11 +144,13 @@ enum BodyRegionData {
         TappableBodyRegion(
             name: "Left Foot",
             muscle: .tibialis,
+            // Pulled inward and pushed all the way down to where the foot
+            // actually sits on the body image.
             points: [
-                CGPoint(x: 0.34, y: 0.87),
-                CGPoint(x: 0.43, y: 0.87),
-                CGPoint(x: 0.43, y: 0.95),
-                CGPoint(x: 0.33, y: 0.95)
+                CGPoint(x: 0.37, y: 0.92),
+                CGPoint(x: 0.46, y: 0.92),
+                CGPoint(x: 0.46, y: 0.99),
+                CGPoint(x: 0.36, y: 0.99)
             ],
             side: .front,
             bodySide: .left
@@ -154,12 +161,14 @@ enum BodyRegionData {
         TappableBodyRegion(
             name: "Right Shoulder",
             muscle: .shoulders,
+            // Mirror of the left: anchored over the right deltoid, pulled
+            // inward and dropped so the marker sits on muscle.
             points: [
-                CGPoint(x: 0.62, y: 0.13),
-                CGPoint(x: 0.71, y: 0.13),
-                CGPoint(x: 0.72, y: 0.17),
-                CGPoint(x: 0.66, y: 0.19),
-                CGPoint(x: 0.61, y: 0.17)
+                CGPoint(x: 0.59, y: 0.18),
+                CGPoint(x: 0.67, y: 0.18),
+                CGPoint(x: 0.67, y: 0.22),
+                CGPoint(x: 0.62, y: 0.25),
+                CGPoint(x: 0.58, y: 0.22)
             ],
             side: .front,
             bodySide: .right
@@ -259,11 +268,12 @@ enum BodyRegionData {
         TappableBodyRegion(
             name: "Right Ankle",
             muscle: .calves,
+            // Mirror of left ankle: pulled inward + dropped lower onto the joint.
             points: [
-                CGPoint(x: 0.56, y: 0.84),
-                CGPoint(x: 0.61, y: 0.84),
-                CGPoint(x: 0.61, y: 0.89),
-                CGPoint(x: 0.56, y: 0.89)
+                CGPoint(x: 0.54, y: 0.87),
+                CGPoint(x: 0.59, y: 0.87),
+                CGPoint(x: 0.59, y: 0.92),
+                CGPoint(x: 0.54, y: 0.92)
             ],
             side: .front,
             bodySide: .right
@@ -272,11 +282,12 @@ enum BodyRegionData {
         TappableBodyRegion(
             name: "Right Foot",
             muscle: .tibialis,
+            // Mirror of left foot: pulled inward and pushed all the way down.
             points: [
-                CGPoint(x: 0.57, y: 0.87),
-                CGPoint(x: 0.67, y: 0.87),
-                CGPoint(x: 0.67, y: 0.95),
-                CGPoint(x: 0.57, y: 0.95)
+                CGPoint(x: 0.54, y: 0.92),
+                CGPoint(x: 0.63, y: 0.92),
+                CGPoint(x: 0.63, y: 0.99),
+                CGPoint(x: 0.54, y: 0.99)
             ],
             side: .front,
             bodySide: .right

@@ -37,9 +37,7 @@ struct ProgramBuilderView: View {
             #endif
             .background(DesignSystem.Colors.background.ignoresSafeArea())
             .onAppear {
-                viewModel.exercises = appState.allExercises
-                viewModel.injuries = appState.selectedInjuries
-                viewModel.clinicalMapping = appState.clinicalContraindicationMap
+                syncViewModel()
                 if let goal = initialGoal, let duration = initialDuration,
                    viewModel.builderStep == .duration {
                     viewModel.selectedGoal = goal
@@ -47,6 +45,13 @@ struct ProgramBuilderView: View {
                     viewModel.builderStep = .generating
                     viewModel.generateProgram()
                 }
+            }
+            // The Supabase catalog can finish loading after this sheet appears;
+            // re-sync so generation never runs against an empty pool.
+            .onChange(of: appState.allExercises.count) { _, _ in syncViewModel() }
+            .onChange(of: appState.rehabCatalog.count) { _, _ in syncViewModel() }
+            .onChange(of: viewModel.builderStep) { _, step in
+                if step == .generating { syncViewModel() }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -85,6 +90,31 @@ struct ProgramBuilderView: View {
         }
     }
     
+    private func syncViewModel() {
+        viewModel.exercises = appState.allExercises
+        viewModel.injuries = appState.selectedInjuries
+        // Pain-paused exercises plus whatever the active flare-ups keep out
+        viewModel.suppressedExerciseIDs = appState.excludedExerciseIDs
+        // Rule-based final pass: catches rehab exercises built on the fly with fresh ids
+        viewModel.exclusionRule = { appState.isExcludedFromNewWorkouts($0) }
+        viewModel.startingLoad = { exercise, reps in
+            appState.strengthProfile.recommendedStartingLoad(for: exercise, prescribedReps: reps)
+        }
+        viewModel.clinicalMapping = appState.clinicalContraindicationMap
+        viewModel.contraindications = appState.contraindicationsByExercise
+        viewModel.modifications = appState.exerciseModifications
+        viewModel.rawModifications = appState.rawModifications
+        viewModel.rawContraindications = appState.contraindicationsByExercise.values.flatMap { $0 }
+        viewModel.prehabCatalog = appState.prehabCatalog
+        viewModel.rehabCatalog = appState.rehabCatalog
+        viewModel.progressionCatalog = appState.progressionCatalog
+        viewModel.injuryCatalog = appState.injuryCatalog
+        viewModel.currentUser = appState.currentUser
+        // Pass the active program's week so the AI applies the right
+        // progressive overload block — week 3 gets heavier than week 1.
+        viewModel.currentWeekOverride = appState.programs.first(where: { $0.isActive })?.currentWeek ?? 1
+    }
+
     private var navigationTitle: String {
         switch viewModel.builderStep {
         case .duration: "Program Duration"

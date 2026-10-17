@@ -70,6 +70,11 @@ enum MovementPattern: String, CaseIterable, Identifiable, Hashable {
         case "carry", "loaded_carry": return .core
         case "gait_locomotion", "gait": return .lunge
         case "isometric_stability", "isometric": return .core
+        // Loaded pressing/pulling variants must NOT fall through to .rehab —
+        // the contraindication guard exempts rehab-pattern exercises, so an
+        // unmapped "overhead_press" would bypass the overhead block.
+        case "overhead_press", "vertical_push", "horizontal_push", "press": return .push
+        case "vertical_pull", "horizontal_pull", "row": return .pull
         default: return .rehab
         }
     }

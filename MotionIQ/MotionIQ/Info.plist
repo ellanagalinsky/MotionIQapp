@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Lets Supabase email links (confirm address, reset password) open the
+	     app as motioniq://auth/callback instead of a web page. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.MotionIQ.MotionIQ</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>motioniq</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Only standard HTTPS is used, which is exempt from export compliance.
+	     Declaring it here skips the question on every App Store upload. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

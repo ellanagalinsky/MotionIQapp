@@ -153,6 +153,13 @@ struct ExerciseFilterService {
                     continue
                 }
 
+                // Joint-specific hard block from AnatomicalProfile
+                if Self.jointBlocked(exercise, injuries: selectedInjuries) {
+                    removedExercises.append(exercise)
+                    removalReasons.append((exercise, "joint load too high for injured joint"))
+                    continue
+                }
+
                 let rows = contraindications[exercise.id.uuidString.lowercased()] ?? []
                 let blockingRow = rows.first { row in
                     let severity = Self.parseSeverity(row.minSeverity)
@@ -251,9 +258,7 @@ struct ExerciseFilterService {
         log.footer()
 
         // Build substitution lookup
-        let substitutionMap = Dictionary(
-            uniqueKeysWithValues: substitutions.map { ($0.exercise.id, $0) }
-        )
+        let substitutionMap = Dictionary(substitutions.map { ($0.exercise.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         return FilterResult(
             exercises: sortedExercises,
@@ -372,6 +377,14 @@ struct ExerciseFilterService {
             if profile.isUnilateral {
                 score -= 1
             }
+        }
+
+        // +4: rehab exercise whose injuryPreventionFocus matches the injured region
+        // (e.g. focus="knee" and user has a knee injury → this exercise was designed for them)
+        if !injuredRegions.isEmpty,
+           let focus = exercise.injuryPreventionFocus?.lowercased(),
+           injuredRegions.contains(where: { focus.contains($0) }) {
+            score += 4
         }
 
         // Contraindication severity penalty — mild contras that match
@@ -506,6 +519,48 @@ struct ExerciseFilterService {
             }
         }
 
+        return false
+    }
+
+    // MARK: - Joint-Specific Hard Blocks (AnatomicalProfile-driven)
+
+    /// Returns true if the exercise mechanically over-loads a joint that
+    /// the user has injured. Uses `ExerciseAnatomyService` to look up the
+    /// joint loads for this exercise, then matches them against the
+    /// `Joint.bodyParts` of each injury.
+    ///
+    /// Per-joint compression thresholds (severity-scaled):
+    ///   - mild     → block if compressionScore ≥ 8
+    ///   - moderate → block if compressionScore ≥ 6
+    ///   - severe   → block if compressionScore ≥ 4
+    ///
+    /// Shear thresholds are 1 lower than compression on the same scale.
+    /// Rehab/prehab/mobility exercises are exempt.
+    static func jointBlocked(
+        _ exercise: Exercise,
+        injuries: [Injury]
+    ) -> Bool {
+        if exercise.isRehab || exercise.isPrehab
+            || exercise.pattern == .rehab || exercise.pattern == .mobility {
+            return false
+        }
+        guard !injuries.isEmpty else { return false }
+
+        let profile = ExerciseAnatomyService.profile(for: exercise)
+        for jointLoad in profile.loadedJoints {
+            let injuredBodyParts = Set(jointLoad.joint.bodyParts)
+            for injury in injuries where injuredBodyParts.contains(injury.bodyPart) {
+                let compressionCap: Int
+                let shearCap: Int
+                switch injury.severity {
+                case .mild:     compressionCap = 8; shearCap = 7
+                case .moderate: compressionCap = 6; shearCap = 5
+                case .severe:   compressionCap = 4; shearCap = 3
+                }
+                if jointLoad.compressionScore >= compressionCap { return true }
+                if jointLoad.shearScore >= shearCap { return true }
+            }
+        }
         return false
     }
 }

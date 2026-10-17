@@ -35,6 +35,7 @@ enum SupabaseService {
         case httpError(statusCode: Int, body: String)
         case emptyResponse
         case decodingFailed(Error)
+        case encodingFailed
 
         var errorDescription: String? {
             switch self {
@@ -46,6 +47,8 @@ enum SupabaseService {
                 return "Supabase returned empty data"
             case .decodingFailed(let error):
                 return "Failed to decode Supabase response: \(error.localizedDescription)"
+            case .encodingFailed:
+                return "Failed to encode payload for Supabase"
             }
         }
     }
@@ -56,7 +59,10 @@ enum SupabaseService {
     static func fetchExercises() async throws -> [Exercise] {
         let rows: [SupabaseExercise] = try await get(
             table: DBTables.exercises,
-            query: "select=*&order=name.asc"
+            // stage IS NULL excludes deprecated tempo/paused/explosive clones
+            // Only the columns the app decodes: leaves out pose specs, video
+            // prompts and QA notes, which are a third of the table's bytes.
+            query: "select=\(SupabaseExercise.selectColumns)&stage=is.null&order=name.asc"
         )
         print("[Supabase] Fetched \(rows.count) exercise rows")
         return rows.map { $0.toExercise() }
@@ -104,7 +110,578 @@ enum SupabaseService {
         return rows
     }
 
+    // MARK: - Progressions (catalog, read)
+
+    /// Fetches the rehab progression ladder. Each row pairs a base
+    /// exercise with a harder/easier variant.
+    static func fetchProgressions() async throws -> [SupabaseProgression] {
+        let rows: [SupabaseProgression] = try await get(
+            table: DBTables.progressions,
+            query: "select=*"
+        )
+        print("[Supabase] Fetched \(rows.count) progression rows")
+        return rows
+    }
+
+    // MARK: - Prehab Exercises (catalog, read)
+
+    /// Fetches the prehab/activation exercise catalog.
+    static func fetchPrehabExercises() async throws -> [SupabasePrehabExercise] {
+        // Prehab rows live in `exercises` (is_prehab = true) — the standalone
+        // prehab_exercises table was folded in on 2026-09-25. Alias columns so
+        // the row decoder is unchanged. Only PRE* ids form the block-A pool:
+        // rehab rows that also carry is_prehab are region-specific therapy,
+        // not general activation work.
+        let select = "select=prehab_id:exercise_id,name,target_structure,injury_prevention_focus,"
+            + "linked_injury_ids,sets:default_sets,reps_or_duration:default_reps_or_duration,frequency,clinical_notes"
+        let rows: [SupabasePrehabExercise] = try await get(
+            table: DBTables.exercises,
+            query: "\(select)&is_prehab=eq.true&stage=is.null&exercise_id=like.PRE*&order=exercise_id.asc"
+        )
+        print("[Supabase] Fetched \(rows.count) prehab exercise rows")
+        return rows
+    }
+
+    // MARK: - Rehab Exercises (catalog, read)
+
+    /// Fetches the therapeutic rehab exercise catalog from the dedicated
+    /// `rehab_exercises` table. Optionally filtered by body region so the
+    /// app only loads exercises relevant to the user's active injuries.
+    private static func rehabRegionAliases(_ key: String) -> [String] {
+        switch key {
+        case "neck":                  return ["cervical", "thoracic"]
+        case "upper_back":            return ["thoracic"]
+        case "core":                  return ["abdominal", "lower_back"]
+        case "lower_back":            return ["lower_back", "abdominal"]
+        case "shin", "ankle":         return ["ankle", "foot", "achilles"]
+        case "upper_arm", "forearm":  return ["elbow"]
+        case "knee":                  return ["knee", "hamstring"]
+        case "hamstring":             return ["hamstring", "knee"]
+        case "chest":                 return ["shoulder"]
+        default:                      return [key]
+        }
+    }
+
+    static func fetchRehabExercises(bodyRegions: [String] = []) async throws -> [SupabaseRehabExercise] {
+        // Rehab rows live in `exercises` (is_rehab = true); there is no separate
+        // rehab_exercises table. Alias columns so the row decoder is unchanged.
+        let select = "select=rehab_exercise_id:exercise_id,name,body_region,rehab_phase,linked_injury_ids,"
+            + "movement_pattern,primary_muscle,secondary_muscles,equipment,sets:default_sets,reps_or_duration:default_reps_or_duration,"
+            + "frequency,cervical_load,lumbar_load,shoulder_load,impact_load,clinical_notes,is_prehab"
+        let base = "\(select)&is_rehab=eq.true&stage=is.null"
+        let query: String
+        if bodyRegions.isEmpty {
+            query = "\(base)&order=body_region.asc,rehab_phase.asc"
+        } else {
+            // App region keys (neck, core, shin…) → catalog body_region values.
+            let dbRegions = Set(bodyRegions.flatMap(rehabRegionAliases)).sorted()
+            let regionList = dbRegions.joined(separator: ",")
+            query = "\(base)&body_region=in.(\(regionList))&order=rehab_phase.asc"
+        }
+        let rows: [SupabaseRehabExercise] = try await get(
+            table: DBTables.exercises,
+            query: query
+        )
+        print("[Supabase] Fetched \(rows.count) rehab exercise rows")
+        return rows
+    }
+
+    // MARK: - User Programs (write)
+
+    /// Persists a generated program to the `user_programs` table.
+    ///
+    /// Expected DB schema:
+    /// ```
+    /// create table user_programs (
+    ///   program_id text primary key,
+    ///   user_id   uuid references auth.users not null,
+    ///   payload   jsonb not null,
+    ///   is_active boolean default true,
+    ///   created_at timestamptz default now()
+    /// );
+    /// ```
+    static func saveUserProgram(_ program: Program, userID: String) async throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let payloadData = try encoder.encode(program)
+        guard let payloadJSON = try? JSONSerialization.jsonObject(with: payloadData) else {
+            throw ServiceError.encodingFailed
+        }
+
+        let row: [String: Any] = [
+            UserProgramColumns.programId: program.id.uuidString,
+            UserProgramColumns.userId: userID,
+            UserProgramColumns.payload: payloadJSON,
+            UserProgramColumns.isActive: program.isActive
+        ]
+
+        try await post(table: DBTables.userPrograms, body: row)
+        print("[Supabase] Saved program \(program.id) to user_programs")
+    }
+
+    // MARK: - User Programs (read)
+
+    /// Fetches all programs for the given user from `user_programs`,
+    /// ordered newest-first. Each row's `payload` column is a full
+    /// JSON-encoded `Program` — we decode it directly.
+    static func fetchUserPrograms(userID: String) async throws -> [Program] {
+        guard let url = URL(string:
+            "\(config.restBase)/\(DBTables.userPrograms)?user_id=eq.\(userID)&order=created_at.desc"
+        ) else { throw ServiceError.badURL }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue(config.apiKey, forHTTPHeaderField: "apikey")
+        if let token = try? await AuthService.shared.getAccessToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        let (data, response) = try await fetchData(for: request, label: "user_programs")
+        guard let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode) else {
+            throw ServiceError.httpError(statusCode: -1, body: "user_programs fetch failed")
+        }
+
+        // Each row is { program_id, user_id, payload: {...Program JSON...}, is_active }
+        struct ProgramRow: Decodable {
+            let payload: Program
+            enum CodingKeys: String, CodingKey { case payload }
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let rows = try decoder.decode([ProgramRow].self, from: data)
+        return rows.map(\.payload)
+    }
+
+    // MARK: - Program Workouts (write)
+
+    /// Persists a single workout to `program_workouts`. Optional table —
+    /// useful when you want fast queries for the current week without
+    /// unpacking the full Program payload from `user_programs`.
+    static func saveProgramWorkout(_ workout: Workout, userID: String) async throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let payloadData = try encoder.encode(workout)
+        guard let payloadJSON = try? JSONSerialization.jsonObject(with: payloadData) else {
+            throw ServiceError.encodingFailed
+        }
+
+        let row: [String: Any] = [
+            ProgramWorkoutColumns.workoutId: workout.id.uuidString,
+            ProgramWorkoutColumns.programId: workout.programId.uuidString,
+            ProgramWorkoutColumns.userId: userID,
+            ProgramWorkoutColumns.weekNumber: workout.weekNumber,
+            ProgramWorkoutColumns.dayNumber: workout.dayNumber,
+            ProgramWorkoutColumns.name: workout.name,
+            ProgramWorkoutColumns.payload: payloadJSON,
+            ProgramWorkoutColumns.isCompleted: workout.isCompleted
+        ]
+
+        try await post(table: DBTables.programWorkouts, body: row)
+    }
+
+    // MARK: - User Exercise Logs (write)
+
+    /// Logs one exercise from a finished session: one row per exercise, as
+    /// the table and the rehab-progression rules expect. `pain_during` and
+    /// the injury id come from the end-of-workout flare-up question. A
+    /// database trigger rolls each row into `user_strength_profile`.
+    static func logExerciseSession(
+        userID: String,
+        programID: UUID,
+        exerciseID: String,          // the catalog's text id (foreign key to exercises)
+        setsCompleted: Int,
+        repsCompleted: String,       // "10,10,8"
+        weightLbs: Double?,
+        rpe: Int?,
+        painDuring: Int?,
+        userInjuryID: UUID?,
+        notes: String? = nil
+    ) async throws {
+        // workout_id is left out: that column points at program_workouts'
+        // own surrogate key, which the app never sees.
+        var row: [String: Any] = [
+            UserExerciseLogColumns.userId:        userID,
+            UserExerciseLogColumns.programId:     programID.uuidString.lowercased(),
+            UserExerciseLogColumns.exerciseId:    exerciseID,
+            UserExerciseLogColumns.setsCompleted: setsCompleted,
+            UserExerciseLogColumns.repsCompleted: repsCompleted,
+            UserExerciseLogColumns.loggedAt:      ISO8601DateFormatter().string(from: Date())
+        ]
+        if let weightLbs { row[UserExerciseLogColumns.weightUsedLbs] = weightLbs }
+        if let rpe { row[UserExerciseLogColumns.rpe] = rpe }
+        if let painDuring { row[UserExerciseLogColumns.painDuring] = painDuring }
+        if let userInjuryID { row[UserExerciseLogColumns.userInjuryId] = userInjuryID.uuidString.lowercased() }
+        if let notes { row[UserExerciseLogColumns.notes] = notes }
+
+        try await post(table: DBTables.userExerciseLogs, body: row)
+    }
+
+    // MARK: - Flare-ups (read / write)
+
+    static func saveFlareUp(_ flare: FlareUp, userID: String, exerciseSourceID: String?) async throws {
+        let iso = ISO8601DateFormatter()
+        var row: [String: Any] = [
+            UserFlareUpColumns.id:               flare.id.uuidString.lowercased(),
+            UserFlareUpColumns.userId:           userID,
+            UserFlareUpColumns.injuryName:       flare.injuryName,
+            UserFlareUpColumns.exerciseUUID:     flare.exerciseId.uuidString.lowercased(),
+            UserFlareUpColumns.exerciseName:     flare.exerciseName,
+            UserFlareUpColumns.primaryMuscles:   flare.primaryMuscles,
+            UserFlareUpColumns.secondaryMuscles: flare.secondaryMuscles,
+            UserFlareUpColumns.painLevel:        flare.painLevel,
+            UserFlareUpColumns.reportedAt:       iso.string(from: flare.reportedAt),
+            UserFlareUpColumns.restUntil:        iso.string(from: flare.restUntil),
+        ]
+        if let injuryID = flare.injuryId { row[UserFlareUpColumns.userInjuryId] = injuryID.uuidString.lowercased() }
+        if let sourceID = exerciseSourceID { row[UserFlareUpColumns.exerciseId] = sourceID }
+        if let workoutID = flare.workoutId { row[UserFlareUpColumns.workoutId] = workoutID.uuidString.lowercased() }
+        if let note = flare.note { row[UserFlareUpColumns.note] = note }
+        if let cleared = flare.clearedAt { row[UserFlareUpColumns.clearedAt] = iso.string(from: cleared) }
+        try await upsert(table: DBTables.userFlareUps, body: row)
+    }
+
+    /// Flare-ups still within their rest window.
+    static func fetchFlareUps(userID: String) async throws -> [FlareUp] {
+        let now = ISO8601DateFormatter().string(from: Date())
+        let rows: [SupabaseFlareUp] = try await get(
+            table: DBTables.userFlareUps,
+            query: "user_id=eq.\(userID)&cleared_at=is.null&rest_until=gt.\(now)&order=reported_at.desc"
+        )
+        return rows.compactMap { $0.toFlareUp() }
+    }
+
+    static func clearFlareUp(id: UUID, userID: String) async throws {
+        try await patch(
+            table: DBTables.userFlareUps,
+            query: "id=eq.\(id.uuidString.lowercased())&user_id=eq.\(userID)",
+            body: [UserFlareUpColumns.clearedAt: ISO8601DateFormatter().string(from: Date())]
+        )
+    }
+
+    // MARK: - Strength Profile (read)
+
+    /// Fetches all strength profile rows for the user so `UserStrengthProfileService`
+    /// can restore in-memory records after a cold launch.
+    static func fetchStrengthProfile(userID: String) async throws -> [[String: Any]] {
+        guard let url = URL(string:
+            "\(config.restBase)/\(DBTables.userStrengthProfile)?user_id=eq.\(userID)"
+        ) else { throw ServiceError.badURL }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue(config.apiKey, forHTTPHeaderField: "apikey")
+        if let token = try? await AuthService.shared.getAccessToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        let (data, response) = try await fetchData(for: request, label: "user_strength_profile")
+        guard let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode) else { return [] }
+        guard !data.isEmpty,
+              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+        else { return [] }
+        return rows
+    }
+
+    // MARK: - Program Workout Upsert (used after workout completion)
+
+    /// Upserts a program workout row — inserts on first save, updates on completion.
+    static func upsertProgramWorkout(_ workout: Workout, userID: String) async throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let payloadData = try encoder.encode(workout)
+        guard let payloadJSON = try? JSONSerialization.jsonObject(with: payloadData) else {
+            throw ServiceError.encodingFailed
+        }
+        let row: [String: Any] = [
+            ProgramWorkoutColumns.workoutId:   workout.id.uuidString,
+            ProgramWorkoutColumns.programId:   workout.programId.uuidString,
+            ProgramWorkoutColumns.userId:      userID,
+            ProgramWorkoutColumns.weekNumber:  workout.weekNumber,
+            ProgramWorkoutColumns.dayNumber:   workout.dayNumber,
+            ProgramWorkoutColumns.name:        workout.name,
+            ProgramWorkoutColumns.payload:     payloadJSON,
+            ProgramWorkoutColumns.isCompleted: workout.isCompleted
+        ]
+        // Merge on workout_id (unique index), not the table's surrogate `id`
+        // PK which the app never sends — otherwise every save inserts a new row.
+        try await upsert(table: "\(DBTables.programWorkouts)?on_conflict=\(ProgramWorkoutColumns.workoutId)", body: row)
+    }
+
+    // MARK: - Adapt Next Workout (AI progressive overload)
+
+    struct AdaptedExercise {
+        let id: UUID
+        let name: String
+        let sets: Int
+        let reps: String
+        let prescribedWeightLbs: Double
+        let coachNote: String?
+    }
+
+    struct AdaptWorkoutResult {
+        let sessionNote: String
+        let adaptedExercises: [AdaptedExercise]
+    }
+
+    /// Calls the `adaptNextWorkout` Edge Function to get AI-updated
+    /// weights/reps for the next session based on completed performance data.
+    static func adaptNextWorkout(
+        completedSession: [[String: Any]],
+        nextWorkout: Workout,
+        strengthProfile: [String: Any],
+        goal: Goal,
+        experienceLevel: ExperienceLevel,
+        weekNumber: Int,
+        injuries: [Injury]
+    ) async throws -> AdaptWorkoutResult {
+        guard AIFeatures.enabled else { throw AIFeatures.DisabledError() }
+        guard let url = URL(string: "\(config.projectURL)/functions/v1/adaptNextWorkout") else {
+            throw ServiceError.badURL
+        }
+
+        let token = try await AuthService.shared.getAccessToken()
+
+        let nextExercises: [[String: Any]] = nextWorkout.exercises.map { we in
+            [
+                "id": we.id.uuidString,
+                "name": we.exercise.name,
+                "sets": we.sets,
+                "reps": we.reps,
+                "prescribedWeightLbs": we.prescribedWeightLbs ?? 0,
+                "movementPattern": we.exercise.movementPattern
+            ]
+        }
+
+        let injuryPayload: [[String: Any]] = injuries.map { inj in
+            [
+                "name": inj.name.isEmpty ? inj.bodyPart.displayName : inj.name,
+                "bodyRegion": inj.bodyPart.rawValue,
+                "severity": inj.severity.rawValue
+            ]
+        }
+
+        let body: [String: Any] = [
+            "completedSession": completedSession,
+            "nextWorkout": [
+                "id": nextWorkout.id.uuidString,
+                "name": nextWorkout.name,
+                "weekNumber": nextWorkout.weekNumber,
+                "exercises": nextExercises
+            ],
+            "strengthProfile": strengthProfile,
+            "goal": goal.rawValue,
+            "experienceLevel": experienceLevel.rawValue,
+            "weekNumber": weekNumber,
+            "injuries": injuryPayload
+        ]
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 20
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await makeSession().data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw ServiceError.httpError(
+                statusCode: (response as? HTTPURLResponse)?.statusCode ?? -1,
+                body: String(data: data, encoding: .utf8) ?? "?"
+            )
+        }
+
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let exercisesRaw = json["adaptedExercises"] as? [[String: Any]]
+        else { throw ServiceError.encodingFailed }
+
+        let sessionNote = json["sessionNote"] as? String ?? ""
+        let adapted = exercisesRaw.compactMap { ex -> AdaptedExercise? in
+            guard let idStr = ex["id"] as? String, let id = UUID(uuidString: idStr),
+                  let name = ex["name"] as? String else { return nil }
+            return AdaptedExercise(
+                id: id,
+                name: name,
+                sets: ex["sets"] as? Int ?? 3,
+                reps: ex["reps"] as? String ?? "8-10",
+                prescribedWeightLbs: ex["prescribedWeightLbs"] as? Double ?? 0,
+                coachNote: ex["coachNote"] as? String
+            )
+        }
+        return AdaptWorkoutResult(sessionNote: sessionNote, adaptedExercises: adapted)
+    }
+
+    // MARK: - AI Contraindication Cache (read/write)
+
+    /// Looks up a cached OpenAI response by prompt hash (SHA-256 of the
+    /// prompt text). Returns nil when there is no live entry. Only the
+    /// `analyzeMovement` edge function writes this table, so one person can
+    /// never plant a classification that others would read.
+    static func fetchAICache(promptHash: String) async throws -> SupabaseAICacheEntry? {
+        let now = ISO8601DateFormatter().string(from: Date())
+        let rows: [SupabaseAICacheEntry] = try await get(
+            table: DBTables.aiContraindicationCache,
+            query: "select=*&\(AIContraindicationCacheColumns.promptHash)=eq.\(promptHash)"
+                + "&\(AIContraindicationCacheColumns.expiresAt)=gt.\(now)&limit=1"
+        )
+        return rows.first
+    }
+
+    // MARK: - User Injuries (read / write / delete)
+
+    /// Fetches all active injuries for the given user from `user_injuries`.
+    static func fetchUserInjuries(userID: String) async throws -> [Injury] {
+        let rows: [SupabaseUserInjury] = try await get(
+            table: DBTables.userInjuries,
+            query: "user_id=eq.\(userID)&is_active=eq.true&order=date_reported.asc"
+        )
+        return rows.map { $0.toInjury() }
+    }
+
+    /// Upserts a single injury row. Uses the Injury's UUID as the primary key
+    /// so re-saving an existing injury updates it rather than inserting a duplicate.
+    static func saveUserInjury(_ injury: Injury, userID: String) async throws {
+        let formatter = ISO8601DateFormatter()
+        var row: [String: Any] = [
+            UserInjuryColumns.id:           injury.id.uuidString,
+            UserInjuryColumns.userId:       userID,
+            UserInjuryColumns.bodyPart:     injury.bodyPart.rawValue,
+            UserInjuryColumns.severity:     injury.severity.rawValue,
+            UserInjuryColumns.side:         injury.side.rawValue,
+            UserInjuryColumns.name:         injury.name,
+            UserInjuryColumns.isActive:     injury.isActive,
+            UserInjuryColumns.dateReported: formatter.string(from: injury.dateReported),
+        ]
+        if let c = injury.catalogId  { row[UserInjuryColumns.catalogId]  = c }
+        if let n = injury.notes      { row[UserInjuryColumns.notes]      = n }
+        if let p = injury.painScore  { row[UserInjuryColumns.painScore]  = p }
+        row[UserInjuryColumns.symptoms] = injury.symptoms.map(\.rawValue)
+        try await upsert(table: DBTables.userInjuries, body: row)
+    }
+
+    // MARK: - Daily check-ins
+
+    /// Stores one day's check-in. Injury updates travel as JSON so a new
+    /// field on `InjuryUpdate` never needs a schema change.
+    static func saveCheckIn(_ checkIn: DailyCheckIn, userID: String) async throws {
+        let updates = checkIn.injuryUpdates.map { update -> [String: Any] in
+            var item: [String: Any] = [
+                "injuryId": update.injuryId.uuidString,
+                "trend": update.trend.rawValue,
+            ]
+            if let pain = update.pain { item["pain"] = pain }
+            if let rom = update.romFull { item["romFull"] = rom }
+            return item
+        }
+        var row: [String: Any] = [
+            UserCheckInColumns.id:            checkIn.id.uuidString,
+            UserCheckInColumns.userId:        userID,
+            UserCheckInColumns.checkedAt:     ISO8601DateFormatter().string(from: checkIn.date),
+            UserCheckInColumns.feeling:       checkIn.feeling.rawValue,
+            UserCheckInColumns.injuryUpdates: updates,
+        ]
+        if let note = checkIn.note { row[UserCheckInColumns.note] = note }
+        try await upsert(table: DBTables.userCheckins, body: row)
+    }
+
+    /// Soft-deletes an injury by setting is_active = false.
+    /// Hard-deletes when `permanent` is true.
+    static func deleteUserInjury(id: UUID, userID: String, permanent: Bool = false) async throws {
+        if permanent {
+            try await delete(
+                table: DBTables.userInjuries,
+                query: "id=eq.\(id.uuidString)&user_id=eq.\(userID)"
+            )
+        } else {
+            try await patch(
+                table: DBTables.userInjuries,
+                query: "id=eq.\(id.uuidString)&user_id=eq.\(userID)",
+                body: [UserInjuryColumns.isActive: false]
+            )
+        }
+    }
+
+    // MARK: - Generic PATCH
+
+    private static func patch(table: String, query: String, body: [String: Any]) async throws {
+        guard let url = URL(string: "\(config.restBase)/\(table)?\(query)") else {
+            throw ServiceError.badURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.setValue(config.apiKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(await bearerToken())", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await makeSession().data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let body = String(data: data, encoding: .utf8) ?? "?"
+            throw ServiceError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? -1, body: body)
+        }
+    }
+
+    // MARK: - Generic DELETE
+
+    private static func delete(table: String, query: String) async throws {
+        guard let url = URL(string: "\(config.restBase)/\(table)?\(query)") else {
+            throw ServiceError.badURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        request.setValue(config.apiKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(await bearerToken())", forHTTPHeaderField: "Authorization")
+        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        let (data, response) = try await makeSession().data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let body = String(data: data, encoding: .utf8) ?? "?"
+            throw ServiceError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? -1, body: body)
+        }
+    }
+
+    // MARK: - Generic UPSERT
+
+    /// The signed-in user's JWT when a session exists, otherwise the anon key.
+    /// Row-level security on user_* tables checks `auth.uid()`, so writes made
+    /// with the bare anon key are silently rejected in production.
+    private static func bearerToken() async -> String {
+        (try? await AuthService.shared.getAccessToken()) ?? config.apiKey
+    }
+
+    private static func upsert(table: String, body: [String: Any]) async throws {
+        guard let url = URL(string: "\(config.restBase)/\(table)") else {
+            throw ServiceError.badURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(config.apiKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(await bearerToken())", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("return=minimal, resolution=merge-duplicates", forHTTPHeaderField: "Prefer")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await makeSession().data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let body = String(data: data, encoding: .utf8) ?? "?"
+            throw ServiceError.httpError(statusCode: (response as? HTTPURLResponse)?.statusCode ?? -1, body: body)
+        }
+    }
+
     // MARK: - Utilities
+
+    /// Splits a comma-separated muscle list ("glutes, erector_spinae") into
+    /// trimmed tokens. Empty/nil → [].
+    static func splitMuscleList(_ raw: String?) -> [String] {
+        guard let raw, !raw.isEmpty else { return [] }
+        return raw.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
 
     /// Generates a deterministic UUID from a Supabase ID string (e.g. "EX0001").
     /// Used to create stable UUIDs that match between exercises and contraindications.
@@ -123,6 +700,161 @@ enum SupabaseService {
         return UUID(uuidString: formatted) ?? UUID()
     }
 
+    // MARK: - URLSession
+
+    /// Builds a fresh ephemeral session per call. Returning a singleton
+    /// means a single bad TCP connection can poison every subsequent
+    /// request; rebuilding lets each fetch start clean. Cheap to create
+    /// — `URLSession` itself is just a config wrapper.
+    private static func makeSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 10
+        config.waitsForConnectivity = false
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpMaximumConnectionsPerHost = 4
+        return URLSession(configuration: config)
+    }
+
+    /// One-shot probe used by `AppState` at launch to tell us exactly
+    /// what the network is doing. Returns a tuple of (succeeded, detail).
+    /// Logs to the Xcode console regardless.
+    ///
+    /// If the direct Supabase fetch fails on DNS, we also probe Cloudflare
+    /// DoH directly (no DNS needed because the URL is a hardcoded IP). The
+    /// DoH result tells us whether the process can reach the network at
+    /// all when system DNS is broken.
+    static func probeConnectivity() async -> (succeeded: Bool, detail: String) {
+        let url = URL(string: "\(config.projectURL)/rest/v1/exercises?select=exercise_id&limit=1")!
+        var request = URLRequest(url: url)
+        request.setValue(config.apiKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(await bearerToken())", forHTTPHeaderField: "Authorization")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 6
+
+        let start = Date()
+        do {
+            let (data, response) = try await makeSession().data(for: request)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+            let snippet = String(data: data.prefix(120), encoding: .utf8) ?? "<binary>"
+            let detail = "HTTP \(code) in \(ms)ms"
+            print("[Probe] Supabase \(detail) — body: \(snippet)")
+            return (code == 200, detail)
+        } catch {
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            let urlError = error as? URLError
+            let detail = urlError.map { "URLError.\($0.code.rawValue) after \(ms)ms" }
+                ?? "\(error.localizedDescription) after \(ms)ms"
+            print("[Probe] Supabase failed — \(detail) (\(error.localizedDescription))")
+
+            // DNS-class failure — run a DoH probe to isolate the cause.
+            if urlError?.code == .cannotFindHost
+                || urlError?.code == .dnsLookupFailed
+                || urlError?.code == .cannotConnectToHost {
+                await probeDNSOverHTTPS(hostname: url.host ?? "")
+            }
+            return (false, detail)
+        }
+    }
+
+    /// Hits Cloudflare's DoH endpoint at a hardcoded IP (`1.1.1.1`) to
+    /// see whether the process can reach the open network even when
+    /// system DNS is returning NXDOMAIN. Log-only diagnostic.
+    private static func probeDNSOverHTTPS(hostname: String) async {
+        guard !hostname.isEmpty else { return }
+        do {
+            let ips = try await DNSOverHTTPS.resolveIPv4(hostname)
+            if ips.isEmpty {
+                print("[Probe] DoH @ 1.1.1.1 reached but returned no A records for \(hostname). Network OK; hostname may be blocked.")
+            } else {
+                print("[Probe] DoH @ 1.1.1.1 resolved \(hostname) → \(ips.joined(separator: ", ")). Network OK; system DNS is the broken layer.")
+            }
+        } catch {
+            let urlError = error as? URLError
+            if urlError?.code == .cannotFindHost {
+                print("[Probe] DoH @ 1.1.1.1 also failed with cannotFindHost — but the URL is a literal IP, so this means the process has no network access at all. Check VPN / network privacy.")
+            } else {
+                print("[Probe] DoH @ 1.1.1.1 failed: \(error.localizedDescription). Process likely has no outbound network.")
+            }
+        }
+    }
+
+    /// Two-session fetch with POSIX DNS sanity check:
+    ///
+    /// 1. Try the ephemeral session (no caching, fail-fast). This handles
+    ///    99% of cases cleanly.
+    /// 2. On `cannotFindHost` / `dnsLookupFailed`, retry with
+    ///    `URLSession.shared`. The shared session uses CFNetwork's
+    ///    long-lived DNS cache, which sometimes has a working entry that
+    ///    the freshly-built ephemeral session doesn't.
+    /// 3. If both fail, run a POSIX `getaddrinfo` probe and log the
+    ///    result so we can tell whether the kernel resolver itself is
+    ///    broken vs. just CFNetwork.
+    private static func fetchData(
+        for request: URLRequest,
+        label: String
+    ) async throws -> (Data, URLResponse) {
+        do {
+            return try await makeSession().data(for: request)
+        } catch let primaryError {
+            let urlError = primaryError as? URLError
+            let isDNS = urlError?.code == .cannotFindHost
+                || urlError?.code == .dnsLookupFailed
+
+            if isDNS {
+                print("[Supabase] GET \(label) failed on ephemeral session — \(urlError!.localizedDescription). Falling back to URLSession.shared…")
+                do {
+                    var fallbackRequest = request
+                    fallbackRequest.cachePolicy = .useProtocolCachePolicy
+                    return try await URLSession.shared.data(for: fallbackRequest)
+                } catch {
+                    let host = request.url?.host ?? "?"
+                    let posix = posixResolve(host: host)
+                    print("[Supabase] GET \(label) also failed on URLSession.shared. POSIX getaddrinfo for \(host): \(posix)")
+                    throw error
+                }
+            }
+
+            if let urlError {
+                print("[Supabase] GET \(label) failed — URLError.\(urlError.code.rawValue): \(urlError.localizedDescription)")
+            } else {
+                print("[Supabase] GET \(label) failed — \(primaryError.localizedDescription)")
+            }
+            throw primaryError
+        }
+    }
+
+    /// POSIX hostname resolution via `getaddrinfo` — bypasses CFNetwork
+    /// entirely. Used as a diagnostic: if this succeeds while URLSession
+    /// fails, the kernel resolver is fine and CFNetwork has a cache bug.
+    /// If this also fails, OS-level DNS is genuinely broken on the host.
+    private static func posixResolve(host: String) -> String {
+        var hints = addrinfo()
+        hints.ai_family = AF_UNSPEC
+        hints.ai_socktype = SOCK_STREAM
+
+        var result: UnsafeMutablePointer<addrinfo>?
+        let code = getaddrinfo(host, nil, &hints, &result)
+        defer { if result != nil { freeaddrinfo(result) } }
+
+        if code != 0 {
+            return "getaddrinfo failed (code=\(code), \(String(cString: gai_strerror(code))))"
+        }
+
+        var ips: [String] = []
+        var cursor = result
+        while let info = cursor {
+            var buf = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(info.pointee.ai_addr, info.pointee.ai_addrlen,
+                           &buf, socklen_t(buf.count), nil, 0, NI_NUMERICHOST) == 0 {
+                ips.append(String(cString: buf))
+            }
+            cursor = info.pointee.ai_next
+        }
+        return ips.isEmpty ? "no IPs returned" : "resolved to \(ips.joined(separator: ", "))"
+    }
+
     // MARK: - Generic GET
 
     private static func get<T: Decodable>(table: String, query: String) async throws -> [T] {
@@ -133,10 +865,11 @@ enum SupabaseService {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue(config.apiKey, forHTTPHeaderField: "apikey")
-        request.setValue("Bearer \(config.apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(await bearerToken())", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await fetchData(for: request, label: table)
 
         guard let http = response as? HTTPURLResponse else {
             throw ServiceError.httpError(statusCode: -1, body: "No HTTP response")
@@ -152,16 +885,111 @@ enum SupabaseService {
         }
 
         do {
+            // No keyDecodingStrategy — every Supabase struct has explicit
+            // `CodingKeys` with snake_case raw values, which is the
+            // source of truth. Adding `.convertFromSnakeCase` introduces
+            // a subtle conflict where keys can resolve twice.
             let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
             return try decoder.decode([T].self, from: data)
         } catch {
-            // Log raw response for debugging
+            // Log raw response + the exact decoding error so we can see
+            // which field failed and what type mismatch caused it.
             if let raw = String(data: data, encoding: .utf8) {
                 print("[Supabase] Decode error for \(table). First 500 chars: \(String(raw.prefix(500)))")
             }
+            print("[Supabase] Decode error detail: \(error)")
             throw ServiceError.decodingFailed(error)
         }
+    }
+
+    // MARK: - Generic POST
+
+    /// POSTs a JSON body to a Supabase REST endpoint. Used by write
+    /// operations like `saveUserProgram`. No response payload decoded —
+    /// Supabase returns the inserted row but we ignore it for now.
+    private static func post(table: String, body: [String: Any]) async throws {
+        guard let url = URL(string: "\(config.restBase)/\(table)") else {
+            throw ServiceError.badURL
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(config.apiKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(await bearerToken())", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        let (data, response) = try await makeSession().data(for: request)
+
+        guard let http = response as? HTTPURLResponse else {
+            throw ServiceError.httpError(statusCode: -1, body: "No HTTP response")
+        }
+        guard (200...299).contains(http.statusCode) else {
+            let resBody = String(data: data, encoding: .utf8) ?? "No body"
+            throw ServiceError.httpError(statusCode: http.statusCode, body: resBody)
+        }
+    }
+
+    // MARK: - Generic RPC
+
+    /// Calls a Postgres function through PostgREST and decodes its result.
+    private static func rpc<T: Decodable>(_ function: String, params: [String: Any]) async throws -> T {
+        guard let url = URL(string: "\(config.restBase)/rpc/\(function)") else {
+            throw ServiceError.badURL
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(config.apiKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(await bearerToken())", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONSerialization.data(withJSONObject: params)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        let (data, response) = try await makeSession().data(for: request)
+
+        guard let http = response as? HTTPURLResponse else {
+            throw ServiceError.httpError(statusCode: -1, body: "No HTTP response")
+        }
+        guard (200...299).contains(http.statusCode) else {
+            let resBody = String(data: data, encoding: .utf8) ?? "No body"
+            throw ServiceError.httpError(statusCode: http.statusCode, body: resBody)
+        }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw ServiceError.decodingFailed(error)
+        }
+    }
+
+    // MARK: - Rehab progression (server rules)
+
+    /// What the server's progression rules decided for one injury.
+    struct ProgressionDecision: Decodable {
+        let decision: String      // advance | hold | regress | resolve
+        let fromPhase: String?
+        let toPhase: String?
+        let reason: String?
+
+        enum CodingKeys: String, CodingKey {
+            case decision, reason
+            case fromPhase = "from_phase"
+            case toPhase   = "to_phase"
+        }
+
+        var changedPhase: Bool { ["advance", "regress", "resolve"].contains(decision) }
+    }
+
+    /// Runs the progression rules for one injury (advance, hold, regress or
+    /// resolve) from logged sessions, pain and daily check-ins, and records
+    /// the decision. The database function refuses injuries that aren't the
+    /// caller's own.
+    static func applyProgression(userInjuryID: UUID) async throws -> ProgressionDecision {
+        try await rpc("apply_progression", params: ["p_user_injury_id": userInjuryID.uuidString.lowercased()])
     }
 }
 
@@ -195,6 +1023,17 @@ enum SupabaseService {
 //    "joint_load_score":3,"unilateral":false}
 // ═══════════════════════════════════════════════════════════════════════════
 struct SupabaseExercise: Decodable {
+    /// Every column this struct decodes, for the fetch's `select`. Keep in
+    /// step with `CodingKeys` below.
+    static let selectColumns = [
+        "exercise_id", "name", "primary_muscle", "secondary_muscles", "strength_tier",
+        "movement_pattern", "equipment", "stability_score", "joint_load_score", "unilateral",
+        "exercise_type", "is_prehab", "is_rehab", "video_url", "poster_url", "video_status",
+        "injury_prevention_focus", "linked_injury_ids", "clinical_notes", "default_sets",
+        "default_reps_or_duration", "cervical_load", "lumbar_load", "axial_compression",
+        "shoulder_load", "impact_load", "stability_demand", "balance_complexity",
+    ].joined(separator: ",")
+
 
     // DB column: exercise_id  — PK, format "EX0001".."EX1000"
     // Converted to a deterministic UUID via stableUUID() for in-app lookups.
@@ -206,6 +1045,8 @@ struct SupabaseExercise: Decodable {
     // DB column: primary_muscle  — singular muscle string, e.g. "quadriceps"
     // 26 distinct values. Drives muscle-group filtering in ExerciseFilterService.
     let primaryMuscle: String?
+    let secondaryMuscles: String?          // comma-separated, same vocabulary as primary_muscle
+    let strengthTier: Int?                 // strength_tier 1–4, nil for non-strength rows
 
     // DB column: movement_pattern  — 10 values: squat, hinge, push, pull, lunge,
     // rotation, anti-rotation, carry, gait_locomotion, isometric_stability.
@@ -227,18 +1068,76 @@ struct SupabaseExercise: Decodable {
     let jointLoadScore: Int?
 
     // DB column: unilateral  — true if single-limb exercise.
-    // Used to determine side-specific exercise selection (left vs. right injury).
     let unilateral: Bool?
 
+    // DB column: exercise_type — "strength"|"prehab"|"rehab"|"mobility"|"isometric"|"plyometric"
+    let exerciseType: String?
+
+    // DB column: is_prehab — TRUE for activation/corrective/prevention exercises
+    let isPrehab: Bool?
+
+    // DB column: is_rehab — TRUE for therapeutic/diagnosis-specific exercises
+    let isRehab: Bool?
+
+    // DB columns: video_url / poster_url / video_status — AI demo clip (shown only when approved)
+    let videoUrl: String?
+    let posterUrl: String?
+    let videoStatus: String?
+
+    // DB column: injury_prevention_focus — body region this exercise targets (prehab/rehab)
+    let injuryPreventionFocus: String?
+
+    // DB column: linked_injury_ids — pipe-delimited injury IDs (e.g. "INJ001|INJ042")
+    let linkedInjuryIds: String?
+
+    // DB column: clinical_notes — protocol rationale and coaching cues
+    let clinicalNotes: String?
+
+    // DB column: default_sets — prescribed sets (prehab/rehab exercises)
+    let defaultSets: Int?
+
+    // DB column: default_reps_or_duration — e.g. "12 reps" or "45 sec hold"
+    let defaultRepsOrDuration: String?
+
+    // DB columns: 0-10 biomechanical stress scores. When populated these are
+    // used directly; when NULL, toExercise() falls back to deriveBiomechanicalLoad().
+    let cervicalLoad: Int?
+    let lumbarLoad: Int?
+    let axialCompression: Int?
+    let shoulderLoad: Int?
+    let impactLoad: Int?
+    let stabilityDemand: Int?
+    let balanceComplexity: Int?
+
     enum CodingKeys: String, CodingKey {
-        case exerciseId = "exercise_id"
+        case exerciseId            = "exercise_id"
         case name
-        case primaryMuscle = "primary_muscle"
-        case movementPattern = "movement_pattern"
+        case primaryMuscle         = "primary_muscle"
+        case secondaryMuscles      = "secondary_muscles"
+        case strengthTier          = "strength_tier"
+        case movementPattern       = "movement_pattern"
         case equipment
-        case stabilityScore = "stability_score"
-        case jointLoadScore = "joint_load_score"
+        case stabilityScore        = "stability_score"
+        case jointLoadScore        = "joint_load_score"
         case unilateral
+        case exerciseType          = "exercise_type"
+        case isPrehab              = "is_prehab"
+        case isRehab               = "is_rehab"
+        case videoUrl              = "video_url"
+        case posterUrl             = "poster_url"
+        case videoStatus           = "video_status"
+        case injuryPreventionFocus = "injury_prevention_focus"
+        case linkedInjuryIds       = "linked_injury_ids"
+        case clinicalNotes         = "clinical_notes"
+        case defaultSets           = "default_sets"
+        case defaultRepsOrDuration = "default_reps_or_duration"
+        case cervicalLoad          = "cervical_load"
+        case lumbarLoad            = "lumbar_load"
+        case axialCompression      = "axial_compression"
+        case shoulderLoad          = "shoulder_load"
+        case impactLoad            = "impact_load"
+        case stabilityDemand       = "stability_demand"
+        case balanceComplexity     = "balance_complexity"
     }
 
     /// Converts to the app's `Exercise` model, deriving fields not stored in the DB
@@ -272,10 +1171,42 @@ struct SupabaseExercise: Decodable {
             tags.append("isolation")
         }
 
+        // Use DB flags directly — these were set by the database cleanup scripts.
+        // Fall back to pattern-based detection only if the columns are NULL
+        // (i.e. exercises imported before the is_rehab/is_prehab columns existed).
         let lowerName = name.lowercased()
-        let isRehab = lowerPattern == "rehab" || lowerName.contains("rehab")
-        let isPrehab = lowerName.contains("prehab") || lowerName.contains("activation")
-            || lowerName.contains("isometric") || lowerName.contains("eccentric")
+        let isRehab = self.isRehab
+            ?? (lowerPattern == "rehab" || lowerPattern == "isometric_stability"
+                || lowerName.contains("rehab"))
+        let isPrehab = self.isPrehab
+            ?? (lowerName.contains("prehab") || lowerName.contains("activation"))
+
+        // Use DB biomechanical scores when populated; fall back to name/pattern
+        // derivation only when columns are NULL (exercises not yet scored in DB).
+        let bio: Exercise.BiomechanicalScores
+        let hasDBScores = cervicalLoad != nil || lumbarLoad != nil || shoulderLoad != nil
+        if hasDBScores {
+            bio = Exercise.BiomechanicalScores(
+                cervicalLoad:     cervicalLoad     ?? 0,
+                lumbarLoad:       lumbarLoad       ?? 0,
+                axialCompression: axialCompression ?? 0,
+                stabilityDemand:  stabilityDemand  ?? 0,
+                impactLoad:       impactLoad       ?? 0,
+                shoulderLoad:     shoulderLoad     ?? 0,
+                balanceComplexity: balanceComplexity ?? 0
+            )
+        } else {
+            bio = Exercise.deriveBiomechanicalLoad(
+                pattern: MovementPattern.from(pattern),
+                jointLoadScore: jointLoad,
+                stabilityScore: stability,
+                unilateral: unilateral ?? false,
+                equipment: equip,
+                primaryMuscle: muscle,
+                movementTags: tags,
+                name: name
+            )
+        }
 
         return Exercise(
             id: SupabaseService.stableUUID(from: exerciseId),
@@ -284,7 +1215,7 @@ struct SupabaseExercise: Decodable {
             movementPattern: pattern.lowercased(),
             movementTags: tags,
             primaryMuscles: muscle.isEmpty ? [] : [muscle],
-            secondaryMuscles: [],
+            secondaryMuscles: SupabaseService.splitMuscleList(secondaryMuscles),
             equipment: [equip],
             difficulty: difficulty,
             unilateral: unilateral ?? false,
@@ -292,9 +1223,22 @@ struct SupabaseExercise: Decodable {
             spinalLoad: spinal,
             contraindications: [],
             injuryTags: [],
-            videoURL: "",
+            // Only PT-approved AI clips are shown to users
+            videoURL: videoStatus == "approved" ? (videoUrl ?? "") : "",
             isRehab: isRehab,
-            isPrehab: isPrehab
+            isPrehab: isPrehab,
+            injuryPreventionFocus: injuryPreventionFocus,
+            linkedInjuryIds: linkedInjuryIds,
+            clinicalNotes: clinicalNotes,
+            strengthTier: strengthTier,
+            cervicalLoad: bio.cervicalLoad,
+            lumbarLoad: bio.lumbarLoad,
+            axialCompression: bio.axialCompression,
+            stabilityDemand: bio.stabilityDemand,
+            impactLoad: bio.impactLoad,
+            shoulderLoad: bio.shoulderLoad,
+            balanceComplexity: bio.balanceComplexity,
+            sourceId: exerciseId
         )
     }
 
@@ -576,4 +1520,329 @@ struct ContraindicationRow: Decodable {
     let injuryId: String
     let minSeverity: String?
     let reason: String?
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SupabaseProgression — `progressions` table
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Rehab/progression ladder. Each row pairs a base exercise with a harder
+// or easier variant and labels the type of progression.
+//
+// Typical use: starting from a user's current exercise, walk the ladder
+// in the `easier` direction during early rehab and `harder` direction
+// during return-to-function.
+
+struct SupabaseProgression: Decodable {
+    let id: String
+    let baseExerciseId: String
+    let targetExerciseId: String
+    let direction: String          // "harder" | "easier"
+    let progressionType: String?   // "load" | "stability" | "rom" | ...
+    let prerequisiteLevel: Int?
+    let notes: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case baseExerciseId   = "base_exercise_id"
+        case targetExerciseId = "target_exercise_id"
+        case direction
+        case progressionType  = "progression_type"
+        case prerequisiteLevel = "prerequisite_level"
+        case notes
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SupabasePrehabExercise — `prehab_exercises` table
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Curated activation/prehab exercises. Used when building Mobility &
+// Prehab programs or warmups before higher-intensity sessions.
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SupabaseRehabExercise — `rehab_exercises` table
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Diagnosis-specific therapeutic exercises kept entirely separate from the
+// strength/prehab catalog. Only fetched when the user has an active injury.
+
+struct SupabaseRehabExercise: Decodable {
+    let rehabExerciseId:    String           // rehab_exercise_id (PK) e.g. "REHAB_CERV_001"
+    let name:               String
+    let bodyRegion:         String           // "cervical" | "knee" | "shoulder" | "lumbar" | etc.
+    let rehabPhase:         String           // "acute" | "subacute" | "return_to_function" | "return_to_sport"
+    let linkedInjuryIds:    String?          // pipe-delimited e.g. "INJ001|INJ042"
+    let movementPattern:    String?          // "isometric_stability" | "mobility" | "rehab"
+    let primaryMuscle:      String?
+    let secondaryMuscles:   String?
+    let equipment:          String?
+    let sets:               Int?
+    let repsOrDuration:     String?          // "10 reps" | "45 sec"
+    let frequency:          String?
+    let cervicalLoad:       Int?             // 0-10
+    let lumbarLoad:         Int?             // 0-10
+    let shoulderLoad:       Int?             // 0-10
+    let impactLoad:         Int?             // 0-10
+    let clinicalNotes:      String?
+    let isPrehab:           Bool?            // TRUE if also useful as prehab
+
+    enum CodingKeys: String, CodingKey {
+        case rehabExerciseId = "rehab_exercise_id"
+        case name
+        case bodyRegion      = "body_region"
+        case rehabPhase      = "rehab_phase"
+        case linkedInjuryIds = "linked_injury_ids"
+        case movementPattern = "movement_pattern"
+        case primaryMuscle   = "primary_muscle"
+        case secondaryMuscles = "secondary_muscles"
+        case equipment
+        case sets
+        case repsOrDuration  = "reps_or_duration"
+        case frequency
+        case cervicalLoad    = "cervical_load"
+        case lumbarLoad      = "lumbar_load"
+        case shoulderLoad    = "shoulder_load"
+        case impactLoad      = "impact_load"
+        case clinicalNotes   = "clinical_notes"
+        case isPrehab        = "is_prehab"
+    }
+
+    /// Converts to an `Exercise` with all rehab-specific fields populated.
+    func toExercise() -> Exercise {
+        Exercise(
+            id: SupabaseService.stableUUID(from: rehabExerciseId),
+            name: name,
+            category: "Rehab",
+            movementPattern: movementPattern ?? "rehab",
+            movementTags: ["rehab", "therapeutic", rehabPhase],
+            primaryMuscles: primaryMuscle.map { [$0] } ?? [],
+            secondaryMuscles: SupabaseService.splitMuscleList(secondaryMuscles),
+            equipment: [equipment ?? "Bodyweight"],
+            difficulty: rehabPhase == "acute" ? "Beginner" : "Intermediate",
+            unilateral: false,
+            impactLevel: (impactLoad ?? 0) <= 2 ? "Low" : "Moderate",
+            spinalLoad: (lumbarLoad ?? 0) <= 2 ? "Low" : "Moderate",
+            contraindications: [],
+            injuryTags: [],
+            videoURL: "",
+            isRehab: true,
+            isPrehab: isPrehab ?? false,
+            injuryPreventionFocus: bodyRegion,
+            linkedInjuryIds: linkedInjuryIds,
+            clinicalNotes: clinicalNotes,
+            cervicalLoad: cervicalLoad ?? 0,
+            lumbarLoad: lumbarLoad ?? 0,
+            axialCompression: 0,
+            stabilityDemand: 0,
+            impactLoad: impactLoad ?? 0,
+            shoulderLoad: shoulderLoad ?? 0,
+            balanceComplexity: 0,
+            sourceId: rehabExerciseId
+        )
+    }
+}
+
+struct SupabasePrehabExercise: Decodable {
+    let prehabId:              String           // prehab_id (PK)
+    let name:                  String
+    let targetStructure:       String?          // target_structure
+    let injuryPreventionFocus: String?          // injury_prevention_focus
+    let linkedInjuryIds:       String?          // linked_injury_ids (comma or pipe-delimited)
+    let sets:                  Int?             // default sets
+    let repsOrDuration:        String?          // reps_or_duration (e.g. "12" or "30s")
+    let frequency:             String?          // e.g. "daily" | "3x/week"
+    let clinicalNotes:         String?          // clinical_notes
+
+    enum CodingKeys: String, CodingKey {
+        case prehabId              = "prehab_id"
+        case name
+        case targetStructure       = "target_structure"
+        case injuryPreventionFocus = "injury_prevention_focus"
+        case linkedInjuryIds       = "linked_injury_ids"
+        case sets
+        case repsOrDuration        = "reps_or_duration"
+        case frequency
+        case clinicalNotes         = "clinical_notes"
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SupabaseAICacheEntry — `ai_contraindication_cache` table
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Cached OpenAI responses. Keyed by SHA-256 hash of the normalized
+// prompt so identical inputs hit the cache and avoid model calls.
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SupabaseUserInjury — `user_injuries` table
+// One row per injury the user has reported. RLS-gated to the owning user.
+// ═══════════════════════════════════════════════════════════════════════════
+struct SupabaseUserInjury: Codable {
+    let id: String
+    let userId: String
+    let catalogId: String?
+    let bodyPart: String
+    let severity: String
+    let side: String
+    let name: String?
+    let notes: String?
+    let painScore: Int?
+    let isActive: Bool
+    let dateReported: String
+    let symptoms: [String]?
+    /// Set by the server's progression rules (acute → subacute → …).
+    let rehabPhase: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, severity, side, notes, name, symptoms
+        case userId       = "user_id"
+        case catalogId    = "catalog_id"
+        case bodyPart     = "body_part"
+        case painScore    = "pain_score"
+        case isActive     = "is_active"
+        case dateReported = "date_reported"
+        case rehabPhase   = "rehab_phase"
+    }
+
+    func toInjury() -> Injury {
+        let bp = BodyPart(rawValue: bodyPart) ?? .lowerBack
+        let sev = Severity(rawValue: severity) ?? .mild
+        let sd = Side(rawValue: side) ?? .center
+        let date = ISO8601DateFormatter().date(from: dateReported) ?? Date()
+        return Injury(
+            id: UUID(uuidString: id) ?? UUID(),
+            name: name ?? bp.displayName,
+            bodyPart: bp,
+            side: sd,
+            severity: sev,
+            notes: notes,
+            isActive: isActive,
+            dateReported: date,
+            painScore: painScore,
+            catalogId: catalogId,
+            // The server's phase wins over the pain-and-age estimate
+            phaseOverride: rehabPhase.flatMap(RehabPhase.init(serverValue:)),
+            symptoms: (symptoms ?? []).compactMap(InjurySymptom.init(rawValue:))
+        )
+    }
+}
+
+/// `user_flare_ups` row.
+struct SupabaseFlareUp: Decodable {
+    let id: String
+    let userInjuryId: String?
+    let injuryName: String?
+    let exerciseUuid: String
+    let exerciseName: String
+    let primaryMuscles: [String]?
+    let secondaryMuscles: [String]?
+    let painLevel: Int
+    let workoutId: String?
+    let reportedAt: String
+    let note: String?
+    let clearedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, note
+        case userInjuryId     = "user_injury_id"
+        case injuryName       = "injury_name"
+        case exerciseUuid     = "exercise_uuid"
+        case exerciseName     = "exercise_name"
+        case primaryMuscles   = "primary_muscles"
+        case secondaryMuscles = "secondary_muscles"
+        case painLevel        = "pain_level"
+        case workoutId        = "workout_id"
+        case reportedAt       = "reported_at"
+        case clearedAt        = "cleared_at"
+    }
+
+    func toFlareUp() -> FlareUp? {
+        guard let flareID = UUID(uuidString: id), let exerciseID = UUID(uuidString: exerciseUuid) else { return nil }
+        let iso = ISO8601DateFormatter()
+        let isoFractional = ISO8601DateFormatter()
+        isoFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let reported = iso.date(from: reportedAt) ?? isoFractional.date(from: reportedAt) ?? Date()
+        // The stored muscles are what the rule runs on, so rebuild from them
+        let exercise = Exercise(
+            id: exerciseID,
+            name: exerciseName,
+            primaryMuscles: primaryMuscles ?? [],
+            secondaryMuscles: secondaryMuscles ?? []
+        )
+        var flare = FlareUp(
+            id: flareID,
+            injuryId: userInjuryId.flatMap(UUID.init(uuidString:)),
+            injuryName: injuryName ?? "injury",
+            exercise: exercise,
+            painLevel: painLevel,
+            workoutId: workoutId.flatMap(UUID.init(uuidString:)),
+            reportedAt: reported,
+            note: note
+        )
+        if let cleared = clearedAt { flare.clearedAt = iso.date(from: cleared) ?? isoFractional.date(from: cleared) }
+        return flare
+    }
+}
+
+struct SupabaseAICacheEntry: Decodable {
+    let promptHash: String
+    let response: AICacheResponse
+    let model: String?
+    let tokensUsed: Int?
+    let createdAt: String?
+    let expiresAt: String?
+}
+
+/// Wraps the cached AI response. Decoded as raw JSON via Data so callers
+/// can re-decode into their domain type (e.g. `OpenAIProgramResponse`).
+struct AICacheResponse: Decodable {
+    let raw: Data
+
+    init(from decoder: Decoder) throws {
+        // The Supabase column is jsonb — we re-serialize it back to Data
+        // so the caller's domain decoder can pick it up.
+        let container = try decoder.singleValueContainer()
+        if let object = try? container.decode([String: AnyCodable].self) {
+            self.raw = (try? JSONEncoder().encode(object)) ?? Data()
+        } else if let array = try? container.decode([AnyCodable].self) {
+            self.raw = (try? JSONEncoder().encode(array)) ?? Data()
+        } else {
+            self.raw = Data()
+        }
+    }
+}
+
+/// Tiny type-erased Codable used by `AICacheResponse` to round-trip
+/// arbitrary JSON without losing structure.
+struct AnyCodable: Codable {
+    let value: Any
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let b = try? c.decode(Bool.self)         { value = b }
+        else if let i = try? c.decode(Int.self)     { value = i }
+        else if let d = try? c.decode(Double.self)  { value = d }
+        else if let s = try? c.decode(String.self)  { value = s }
+        else if let a = try? c.decode([AnyCodable].self) { value = a.map(\.value) }
+        else if let o = try? c.decode([String: AnyCodable].self) {
+            value = o.mapValues(\.value)
+        } else { value = NSNull() }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch value {
+        case let b as Bool:   try c.encode(b)
+        case let i as Int:    try c.encode(i)
+        case let d as Double: try c.encode(d)
+        case let s as String: try c.encode(s)
+        case let a as [Any]:  try c.encode(a.map { AnyCodable(wrapping: $0) })
+        case let o as [String: Any]:
+            try c.encode(o.mapValues { AnyCodable(wrapping: $0) })
+        default: try c.encodeNil()
+        }
+    }
+
+    private init(wrapping value: Any) { self.value = value }
 }

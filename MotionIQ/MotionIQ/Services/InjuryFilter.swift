@@ -14,6 +14,8 @@ struct InjuryProfile: Identifiable, Hashable {
     let restrictedTags: [String]
     /// Additional movement patterns that should be avoided entirely.
     let restrictedPatterns: [MovementPattern]
+    /// Optional link to injury_catalog.catalog_id for protocol lookups.
+    var catalogId: String? = nil
 }
 
 /// The result of running an exercise pool through the injury filter.

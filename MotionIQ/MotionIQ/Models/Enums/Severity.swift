@@ -38,4 +38,14 @@ enum Severity: String, Codable, CaseIterable, Identifiable, Hashable {
         case .severe: "xmark.octagon"
         }
     }
+
+    /// Maps a 0–10 pain score to a severity tier.
+    /// 0–3 = mild, 4–6 = moderate, 7–10 = severe.
+    static func fromPainScore(_ score: Int) -> Severity {
+        switch score {
+        case 0...3: return .mild
+        case 4...6: return .moderate
+        default:    return .severe
+        }
+    }
 }
