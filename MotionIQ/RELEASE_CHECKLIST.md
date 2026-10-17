@@ -165,10 +165,12 @@ Legend: **[Reject]** App Review or App Store Connect will refuse it ·
 
 ## 5. Repo hygiene
 
-- [ ] 313 uncommitted paths. Commit the redesign, auth, deletion and
-      migrations work.
-- [ ] `UserInterfaceState.xcuserstate` and `.DS_Store` are tracked despite
-      `.gitignore`; run `git rm --cached` on them.
+- [x] Committed 2026-10-17 as `fb85767` (358 files): the redesign, auth,
+      deletion, rehab engine, flare-ups, migrations and publish prep.
+- [x] `UserInterfaceState.xcuserstate` and `.DS_Store` untracked;
+      `tools/exercise-videos/work/` (275 MB of generated media),
+      `__pycache__/`, `*.pyc` and `.claude/settings.local.json` added to
+      `.gitignore`.
 - [ ] Database changes are saved as SQL under `supabase/migrations/`; keep
       doing that for every dashboard change.
 
