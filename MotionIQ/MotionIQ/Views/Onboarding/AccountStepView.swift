@@ -174,6 +174,13 @@ struct AccountStepView: View {
         let email = trimmedEmail
         let mode = mode
         Task {
+            // New passwords are checked against known breaches first (k-anonymity:
+            // only a hash prefix leaves the device). Unreachable service = let it through.
+            if mode == .create, let leaked = await PasswordLeakCheck.blockingMessage(for: password) {
+                isWorking = false
+                errorText = leaked
+                return
+            }
             do {
                 let user = mode == .create
                     ? try await AuthService.shared.signUp(name: name, email: email, password: password)

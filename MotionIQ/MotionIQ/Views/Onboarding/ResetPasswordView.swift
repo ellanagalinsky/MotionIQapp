@@ -71,6 +71,12 @@ struct ResetPasswordView: View {
         isWorking = true
         errorText = nil
         Task {
+            // Same breach check as sign-up; a reset is the other place a password is chosen
+            if let leaked = await PasswordLeakCheck.blockingMessage(for: password) {
+                isWorking = false
+                errorText = leaked
+                return
+            }
             do {
                 try await AuthService.shared.updatePassword(password)
                 isWorking = false

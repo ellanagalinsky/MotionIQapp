@@ -100,8 +100,15 @@ Legend: **[Reject]** App Review or App Store Connect will refuse it ·
       funded and has a spend limit, flip the one flag.
 - [x] **Stale config** – `testFunction` removed from `supabase/config.toml`;
       `analyzeMovement` marked `verify_jwt = true`.
-- [ ] **Leaked-password protection** – one toggle under Authentication →
-      Settings; turn it on.
+- [x] **Leaked-password protection** – Supabase's own switch (Sign In /
+      Providers → Email → "Prevent use of leaked passwords") is Pro-plan
+      only; the save was rejected on 2026-10-17 with "available on Pro
+      Plans and up". The app now does the same check itself
+      (`Services/PasswordLeakCheck.swift`): before sign-up and password
+      reset it queries Have I Been Pwned's range API with the first five
+      characters of the password's SHA-1 hash and blocks passwords that
+      appear in breaches. If the service is unreachable the password is
+      allowed. Flip the Supabase switch too if you ever move to Pro.
 - [x] **Flare-ups from the workout screen (2026-10-14)** – finishing a
       workout now asks "Did anything flare up?"; the chosen exercises get a
       pain score and an injury. The flare is remembered with the exercise's
