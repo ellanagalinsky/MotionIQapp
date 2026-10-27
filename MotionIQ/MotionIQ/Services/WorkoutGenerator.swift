@@ -134,22 +134,19 @@ struct WorkoutGenerator {
         var safePool = exercises.filter { !excludedExerciseIDs.contains($0.id) }
         if !injuries.isEmpty {
             let contraindicatedMuscles = clinicallyContraindicatedMuscles(for: injuries)
-            safePool = safePool.filter { exercise in
+            let isInjurySafe: (Exercise) -> Bool = { exercise in
                 let exerciseMuscles = Set(exercise.primaryMuscleGroups + exercise.secondaryMuscleGroups)
                 return !injuryTolerance.isHardBlocked(for: exercise)
                     && exerciseMuscles.isDisjoint(with: contraindicatedMuscles)
                     && !Self.isExerciseTraitUnsafe(exercise, for: injuries)
             }
+            safePool = safePool.filter(isInjurySafe)
 
-            // Note: Previously appended a hardcoded `supplementalExercises`
-            // list of ~75 in-app entries to widen the pool. Removed so
-            // Supabase is the single source of strength exercises.
-            // Augment with the OpenAI `generateStrengthExercises` Edge
-            // Function (Phase 2 — call site lives in ProgramBuilderViewModel).
-
-            // Last-resort relaxation: if exclusion + injury filters
-            // emptied the pool, drop the exclusion so the day isn't blank.
-            if safePool.isEmpty { safePool = exercises }
+            // Last-resort relaxation: when the week's used-exercise exclusion
+            // plus the injury filter empty the pool, allow repeats from earlier
+            // in the week. The injury filter itself is never relaxed: a short
+            // day beats a contraindicated lift.
+            if safePool.isEmpty { safePool = exercises.filter(isInjurySafe) }
         }
 
         // Hard filter: in body-part-specific splits, drop any exercise
@@ -343,6 +340,12 @@ struct WorkoutGenerator {
         let worstSeverity = injuries.map(\.severity).max(by: {
             severityRank($0) < severityRank($1)
         }) ?? .mild
+
+        // The catalog's own dose comes first: it was written for the exercise
+        // ("5 × 45s", "15 reps, 3 s lower") rather than for its category.
+        if let rx = Self.catalogPrescription(for: exercise, severeInjury: worstSeverity == .severe) {
+            return rx
+        }
 
         if exercise.isIsometric {
             // Isometric loading — evidence: reduces tendon pain within session
@@ -1241,8 +1244,14 @@ struct WorkoutGenerator {
     }
 
     private func prescribe(exercise: Exercise, config: ProgramConfig) -> Prescription {
+        // Therapeutic and isometric rows carry their own dose in the catalog
+        if exercise.isTherapeutic || exercise.isIsometric,
+           let rx = Self.catalogPrescription(for: exercise) {
+            return rx
+        }
+
         // Rehab exercises and mobility work get time-based reps
-        if exercise.isRehab || exercise.isPrehab || exercise.pattern == .mobility {
+        if exercise.isTherapeutic {
             return Prescription(sets: config.compoundSets, reps: "30 sec hold")
         }
 
@@ -1257,6 +1266,32 @@ struct WorkoutGenerator {
         } else {
             return Prescription(sets: config.isolationSets, reps: config.isolationReps)
         }
+    }
+
+    // MARK: - Catalog Prescriptions
+
+    /// The dose the catalog wrote for a therapeutic or isometric row, with a
+    /// set taken off for a severe injury. Nil when the row has none.
+    private static func catalogPrescription(for exercise: Exercise, severeInjury: Bool = false) -> Prescription? {
+        guard let raw = exercise.defaultReps?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let baseSets = exercise.defaultSets ?? 3
+        let sets = max(1, severeInjury ? baseSets - 1 : baseSets)
+        return Prescription(sets: sets, reps: normalizeReps(raw))
+    }
+
+    /// "30s" → "30 sec", "30-45 s" → "30-45 sec", "10s holds" → "10 sec holds",
+    /// "15 reps" → "15". Anything else is kept as written.
+    static func normalizeReps(_ raw: String) -> String {
+        var text = raw
+        if let regex = try? NSRegularExpression(pattern: #"(\d)\s*s(?=\b|\s|$)(?!ec)"#) {
+            text = regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1 sec")
+        }
+        if let regex = try? NSRegularExpression(pattern: #"^(\d+(?:\s*-\s*\d+)?)\s*reps?$"#, options: .caseInsensitive) {
+            text = regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1")
+        }
+        return text.replacingOccurrences(of: "  ", with: " ")
     }
 
     // MARK: - Reason Generation
@@ -1276,6 +1311,9 @@ struct WorkoutGenerator {
         // --- Substitution reason (highest priority) ---
 
         if let sub = substitution {
+            if sub.isInPlace {
+                return "Modified for your \(injuredArea): \(sub.reason)"
+            }
             return "Replaces \(sub.originalExerciseName) — \(sub.reason)"
         }
 

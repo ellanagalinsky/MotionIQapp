@@ -2,162 +2,87 @@ import Foundation
 
 // MARK: - Exercise Modification
 
-/// A rule mapping a contraindicated exercise to a safer alternative.
-///
-/// Modification data can come from Supabase or be defined locally.
-/// Each rule pairs a base exercise with a modified alternative and
-/// specifies the condition under which the swap applies.
+/// A catalog instruction for keeping a lift in the programme by changing how
+/// it is done for a given injury, e.g. "Back Squat – Seated Variant: perform
+/// seated to reduce axial load on spine". The rows describe variants of the
+/// base exercise, not other catalog exercises, so they are applied as coaching
+/// notes on the lift rather than as swaps.
 struct ExerciseModification {
+    /// Base exercise id as a lowercased UUID string (matches `Exercise.id`).
     let baseExerciseId: String
-    let modifiedExerciseId: String
-    let condition: String
-    let reason: String
+    /// Clinical injury id ("INJ042") the instruction was written for.
+    let injuryId: String
+    let name: String
+    let instruction: String
+    let loadChange: Int?
+    let stabilityChange: Int?
+
+    /// "Seated variant: perform seated to reduce axial load on spine"
+    var note: String {
+        let parts = name.components(separatedBy: " – ")
+        let variant = parts.count > 1 ? parts.dropFirst().joined(separator: " – ") : name
+        let head = variant.prefix(1).uppercased() + variant.dropFirst()
+        let detail = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !detail.isEmpty else { return head }
+        return "\(head): \(detail.prefix(1).lowercased() + detail.dropFirst())"
+    }
 }
 
 // MARK: - Substitution
 
-/// An exercise that replaced a contraindicated one, carrying
-/// metadata about the swap for display and debugging.
+/// An exercise kept in the pool with a documented change. `exercise` is the
+/// base lift itself (`isInPlace`); the name is historical, from when the
+/// pipeline tried to swap in a different catalog exercise.
 struct Substitution {
     let exercise: Exercise
     let originalExerciseId: UUID
     let originalExerciseName: String
     let reason: String
+
+    var isInPlace: Bool { exercise.id == originalExerciseId }
 }
 
 // MARK: - Filter Result
 
 /// The output of the exercise filter pipeline.
-///
-/// Contains the safe exercise pool (including substitutions merged in)
-/// and a lookup of which exercises were substituted so downstream
-/// consumers (WorkoutGenerator) can annotate workout items.
 struct FilterResult {
-    /// Safe exercises sorted by safety score (best first).
-    /// Includes both directly-safe exercises and substituted alternatives.
+    /// Safe exercises sorted by safety score (best first), including the
+    /// ones kept with a modification note.
     let exercises: [Exercise]
 
-    /// Substitution metadata keyed by the substitute exercise's UUID.
-    /// If an exercise appears here, it replaced a contraindicated one.
+    /// Modification notes keyed by exercise id. An exercise listed here must
+    /// be performed as the note says.
     let substitutions: [UUID: Substitution]
 }
 
 // MARK: - Modification Service
 
-/// Finds safe substitute exercises for contraindicated ones using
-/// modification rules and the exercise pool.
-///
-/// Selection priority when multiple alternatives exist:
-/// 1. Lowest joint load (least stress on joints)
-/// 2. Lowest stability demand (most controlled movement)
-/// 3. Alphabetical name (deterministic tiebreaker)
+/// Looks up the catalog's modification instruction for an exercise and the
+/// person's injuries.
 struct ModificationService {
 
-    /// Finds substitutes for removed exercises.
-    ///
-    /// For each removed exercise, looks up modification rules to find
-    /// alternative exercises. Validates each candidate is:
-    /// - Present in the full exercise pool
-    /// - Not itself contraindicated for the user's injuries
-    /// - Not already in the safe set (no duplicates)
-    ///
-    /// - Parameters:
-    ///   - removedExercises: Exercises that were hard-removed by contraindication filtering.
-    ///   - modifications: Available modification rules.
-    ///   - allExercises: The full exercise pool for looking up alternatives by ID.
-    ///   - injuredRegions: The user's injured body-region keys (from ExerciseFilterService).
-    ///   - contraindications: Contraindication rows keyed by exercise ID string.
-    ///   - safeExerciseIDs: IDs of exercises that already passed the filter (to prevent duplicates).
-    /// - Returns: Array of substitutions to merge into the safe pool.
-    func findSubstitutions(
-        for removedExercises: [Exercise],
+    /// The coaching note that keeps `exercise` usable for the person's
+    /// injuries, or nil when the catalog has no instruction for them. A note
+    /// written for the person's own diagnosis wins; otherwise one written for
+    /// another diagnosis in the same region and side, at or below the
+    /// person's severity, is used (the catalog has one or two rows per
+    /// diagnosis, so the region is what gives real coverage).
+    func note(
+        for exercise: Exercise,
         modifications: [ExerciseModification],
-        allExercises: [Exercise],
-        injuredRegions: Set<String>,
-        contraindications: [String: [ContraindicationRow]],
-        safeExerciseIDs: Set<UUID>
-    ) -> [Substitution] {
-        // Build lookup: base exercise ID → [modification rules]
-        let rulesByBase = Dictionary(grouping: modifications, by: \.baseExerciseId)
-
-        // Build lookup: exercise ID string → Exercise. Duplicate ids exist in the
-        // catalog, so the first row wins rather than trapping on a duplicate key.
-        let exerciseByID = Dictionary(allExercises.map { ($0.id.uuidString.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
-
-        var usedIDs = safeExerciseIDs
-        var result: [Substitution] = []
-
-        for removed in removedExercises {
-            let baseKey = removed.id.uuidString.lowercased()
-            guard let rules = rulesByBase[baseKey], !rules.isEmpty else { continue }
-
-            // Gather all candidate substitutes from the rules
-            let candidates: [(exercise: Exercise, reason: String)] = rules.compactMap { rule in
-                let modKey = rule.modifiedExerciseId.lowercased()
-                guard let candidate = exerciseByID[modKey] else { return nil }
-
-                // Skip if already used
-                guard !usedIDs.contains(candidate.id) else { return nil }
-
-                // Skip if the substitute is also contraindicated
-                if isContraindicated(
-                    exercise: candidate,
-                    injuredRegions: injuredRegions,
-                    contraindications: contraindications
-                ) {
-                    return nil
-                }
-
-                return (candidate, rule.reason)
-            }
-
-            guard !candidates.isEmpty else { continue }
-
-            // Pick the best candidate: lowest joint load, then lowest stability demand
-            let best = candidates.min { a, b in
-                let profileA = MovementProfiles.profile(for: a.exercise.pattern)
-                let profileB = MovementProfiles.profile(for: b.exercise.pattern)
-
-                if profileA.jointLoad != profileB.jointLoad {
-                    return profileA.jointLoad < profileB.jointLoad
-                }
-                if profileA.stabilityDemand != profileB.stabilityDemand {
-                    return profileA.stabilityDemand < profileB.stabilityDemand
-                }
-                return a.exercise.name < b.exercise.name
-            }
-
-            if let best {
-                usedIDs.insert(best.exercise.id)
-                result.append(Substitution(
-                    exercise: best.exercise,
-                    originalExerciseId: removed.id,
-                    originalExerciseName: removed.name,
-                    reason: best.reason
-                ))
-            }
+        ruleIndex: InjuryRuleIndex
+    ) -> String? {
+        let key = exercise.id.uuidString.lowercased()
+        let forExercise = modifications.filter { $0.baseExerciseId == key }
+        guard !forExercise.isEmpty else { return nil }
+        let exact = forExercise.filter { ruleIndex.covers($0.injuryId) }
+        let applicable = exact.isEmpty ? forExercise.filter { ruleIndex.coversRegion($0.injuryId) } : exact
+        // Prefer the instruction that unloads the most, then a stable order
+        let best = applicable.min { a, b in
+            let la = a.loadChange ?? 0, lb = b.loadChange ?? 0
+            if la != lb { return la < lb }
+            return a.name < b.name
         }
-
-        return result
-    }
-
-    // MARK: - Private
-
-    /// Checks if an exercise has a moderate/severe contraindication
-    /// matching the user's injured regions.
-    private func isContraindicated(
-        exercise: Exercise,
-        injuredRegions: Set<String>,
-        contraindications: [String: [ContraindicationRow]]
-    ) -> Bool {
-        let rows = contraindications[exercise.id.uuidString.lowercased()] ?? []
-        return rows.contains { row in
-            let severity = ExerciseFilterService.parseSeverity(row.minSeverity)
-            let matchesInjury = injuredRegions.contains(row.injuryId.lowercased())
-            let reasonMatch = row.reason.map { reason in
-                injuredRegions.contains { reason.lowercased().contains($0) }
-            } ?? false
-            return (matchesInjury || reasonMatch) && severity >= 2
-        }
+        return best?.note
     }
 }

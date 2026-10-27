@@ -31,6 +31,16 @@ struct Exercise: Codable, Identifiable, Equatable, Hashable {
     /// or unscored — see `effectiveStrengthTier` for the derived fallback.
     var strengthTier: Int?
 
+    /// Catalog `exercise_type`: strength, rehab, prehab, isometric, mobility,
+    /// plyometric. nil for rows built in the app.
+    var exerciseType: String?
+
+    /// The catalog's own prescription for therapeutic rows ("3 × 45s",
+    /// "15 reps, 3 s lower"). The generator uses these for rehab, prehab and
+    /// isometric work instead of a generic hold.
+    var defaultSets: Int?
+    var defaultReps: String?
+
     // MARK: - Biomechanical Stress Profile (0-10 clinical scale)
     //
     // Populated by SupabaseService.toExercise() via deriveBiomechanicalLoad()
@@ -95,10 +105,16 @@ struct Exercise: Codable, Identifiable, Equatable, Hashable {
         impactLoad: Int = 0,
         shoulderLoad: Int = 0,
         balanceComplexity: Int = 0,
-        sourceId: String? = nil
+        sourceId: String? = nil,
+        exerciseType: String? = nil,
+        defaultSets: Int? = nil,
+        defaultReps: String? = nil
     ) {
         self.id = id
         self.name = name
+        self.exerciseType = exerciseType
+        self.defaultSets = defaultSets
+        self.defaultReps = defaultReps
         self.category = category
         self.movementPattern = movementPattern
         self.movementTags = movementTags
@@ -163,6 +179,9 @@ struct Exercise: Codable, Identifiable, Equatable, Hashable {
         self.shoulderLoad = try c.decodeIfPresent(Int.self, forKey: .shoulderLoad) ?? 0
         self.balanceComplexity = try c.decodeIfPresent(Int.self, forKey: .balanceComplexity) ?? 0
         self.sourceId = try c.decodeIfPresent(String.self, forKey: .sourceId)
+        self.exerciseType = try c.decodeIfPresent(String.self, forKey: .exerciseType)
+        self.defaultSets = try c.decodeIfPresent(Int.self, forKey: .defaultSets)
+        self.defaultReps = try c.decodeIfPresent(String.self, forKey: .defaultReps)
     }
     
     // MARK: - Typed Relationships
@@ -234,6 +253,12 @@ struct Exercise: Codable, Identifiable, Equatable, Hashable {
     
     /// Whether this exercise is isometric (static hold).
     var isIsometric: Bool { movementTags.contains("isometric") }
+
+    /// Rehab, prehab or mobility work: prescribed for the injury rather than
+    /// for strength, so it keeps its own dose and is exempt from strength rules.
+    var isTherapeutic: Bool {
+        isRehab || isPrehab || pattern == .rehab || pattern == .mobility
+    }
 
     // MARK: - Biomechanical Load Derivation
 

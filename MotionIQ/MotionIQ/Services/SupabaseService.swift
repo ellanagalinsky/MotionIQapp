@@ -68,14 +68,29 @@ enum SupabaseService {
         return rows.map { $0.toExercise() }
     }
 
-    /// Fetches all contraindications from the `contraindications` table.
-    static func fetchContraindications() async throws -> [ContraindicationRow] {
-        let rows: [SupabaseContraindication] = try await get(
-            table: DBTables.contraindications,
-            query: "select=*"
-        )
-        print("[Supabase] Fetched \(rows.count) contraindication rows")
-        return rows.map { $0.toContraindicationRow() }
+    /// Fetches the contraindication rows for the given clinical injury ids
+    /// ("INJ042"). The table has 12,000+ rows and PostgREST returns at most
+    /// 1,000 per request, so the app asks only for the injuries it has
+    /// resolved (see `InjuryRuleIndex`) and pages through the result.
+    /// No injuries → no rows.
+    static func fetchContraindications(injuryIDs: [String]) async throws -> [ContraindicationRow] {
+        let ids = Array(Set(injuryIDs)).sorted()
+        guard !ids.isEmpty else { return [] }
+        let list = ids.joined(separator: ",")
+        let pageSize = 1000
+        var all: [SupabaseContraindication] = []
+        var offset = 0
+        while true {
+            let page: [SupabaseContraindication] = try await get(
+                table: DBTables.contraindications,
+                query: "select=*&injury_id=in.(\(list))&order=ci_id.asc&limit=\(pageSize)&offset=\(offset)"
+            )
+            all += page
+            if page.count < pageSize { break }
+            offset += pageSize
+        }
+        print("[Supabase] Fetched \(all.count) contraindication rows for \(ids.count) injuries")
+        return all.map { $0.toContraindicationRow() }
     }
 
     /// Fetches all injury profiles from the `Injuries` table (capital I).
@@ -1170,6 +1185,19 @@ struct SupabaseExercise: Decodable {
         if lowerPattern == "mobility" || lowerPattern == "rehab" {
             tags.append("isolation")
         }
+        // The catalog's exercise_type is the authoritative word on holds and
+        // jumps: "isometric_stability" is also the pattern of banded clamshells
+        // and calf raises, so the pattern alone can't tell a plank from a rep.
+        let type = (exerciseType ?? "").lowercased()
+        let repsLower = (defaultRepsOrDuration ?? "").lowercased()
+        let looksLikeHold = repsLower.contains("hold")
+            || repsLower.range(of: #"^\s*\d+(\s*-\s*\d+)?\s*s(ec)?\b"#, options: .regularExpression) != nil
+        if type == "isometric" || (lowerPattern == "isometric_stability" && looksLikeHold) {
+            tags.append("isometric")
+        }
+        if type == "plyometric" {
+            tags.append(contentsOf: ["plyometric", "explosive"])
+        }
 
         // Use DB flags directly — these were set by the database cleanup scripts.
         // Fall back to pattern-based detection only if the columns are NULL
@@ -1238,7 +1266,10 @@ struct SupabaseExercise: Decodable {
             impactLoad: bio.impactLoad,
             shoulderLoad: bio.shoulderLoad,
             balanceComplexity: bio.balanceComplexity,
-            sourceId: exerciseId
+            sourceId: exerciseId,
+            exerciseType: exerciseType?.lowercased(),
+            defaultSets: defaultSets,
+            defaultReps: defaultRepsOrDuration
         )
     }
 
@@ -1389,6 +1420,19 @@ struct SupabaseInjury: Decodable {
     // Available for UI display in injury detail sheets.
     let clinicalNotes: String?
 
+    // DB column: region_key  — the app's region vocabulary (knee, lower_back,
+    // neck …), added by migration 20261020_injury_rule_bridge. This is what
+    // lets a user's injury find the INJ rows that key the rule tables.
+    let regionKey: String?
+
+    // DB column: severity_level  — 1 mild / 2 moderate / 3 severe when the
+    // diagnosis name implies one ("Grade 2", "(Mild)"); nil = any severity.
+    let severityLevel: Int?
+
+    // DB column: catalog_id  — injury_catalog diagnosis (e.g. KNEE_ACL) when
+    // the row describes one, so a picked diagnosis matches exactly.
+    let catalogId: String?
+
     enum CodingKeys: String, CodingKey {
         case injuryId = "injury_id"
         case injuryName = "injury_name"
@@ -1398,6 +1442,23 @@ struct SupabaseInjury: Decodable {
         case loadTolerance = "load_tolerance"
         case stabilityTolerance = "stability_tolerance"
         case clinicalNotes = "clinical_notes"
+        case regionKey = "region_key"
+        case severityLevel = "severity_level"
+        case catalogId = "catalog_id"
+    }
+
+    /// Region in the app's vocabulary. Falls back to the legacy `body_region`
+    /// mapping for a database that has not run the bridge migration.
+    var resolvedRegionKey: String? {
+        if let regionKey, !regionKey.isEmpty { return regionKey }
+        switch bodyRegion?.lowercased() {
+        case "spine":       return "lower_back"
+        case "cervical":    return "neck"
+        case "foot_ankle":  return "ankle"
+        case "abdominal":   return "core"
+        case let other?:    return other
+        case nil:           return nil
+        }
     }
 }
 
@@ -1526,30 +1587,46 @@ struct ContraindicationRow: Decodable {
 // SupabaseProgression — `progressions` table
 // ═══════════════════════════════════════════════════════════════════════════
 //
-// Rehab/progression ladder. Each row pairs a base exercise with a harder
-// or easier variant and labels the type of progression.
+// Each row describes how to make a base exercise easier ("regression") or
+// harder ("progression") for a given injury: a name such as "Back Squat –
+// Reduce to Bodyweight Only", the clinical rationale, and the direction of
+// the load and stability change. The rows name variants, not other catalog
+// exercises, so they are applied as coaching instructions on the base lift.
 //
-// Typical use: starting from a user's current exercise, walk the ladder
-// in the `easier` direction during early rehab and `harder` direction
-// during return-to-function.
+// Columns: prog_id, type, name, base_exercise_id, injury_id,
+//          clinical_rationale, load_change, stability_change,
+//          typical_timeline_weeks
 
 struct SupabaseProgression: Decodable {
-    let id: String
+    let progId: String
+    let type: String                // "regression" | "progression"
+    let name: String
     let baseExerciseId: String
-    let targetExerciseId: String
-    let direction: String          // "harder" | "easier"
-    let progressionType: String?   // "load" | "stability" | "rom" | ...
-    let prerequisiteLevel: Int?
-    let notes: String?
+    let injuryId: String?
+    let clinicalRationale: String?
+    let loadChange: Int?
+    let stabilityChange: Int?
+    let typicalTimelineWeeks: String?
 
     enum CodingKeys: String, CodingKey {
-        case id
-        case baseExerciseId   = "base_exercise_id"
-        case targetExerciseId = "target_exercise_id"
-        case direction
-        case progressionType  = "progression_type"
-        case prerequisiteLevel = "prerequisite_level"
-        case notes
+        case progId               = "prog_id"
+        case type
+        case name
+        case baseExerciseId       = "base_exercise_id"
+        case injuryId             = "injury_id"
+        case clinicalRationale    = "clinical_rationale"
+        case loadChange           = "load_change"
+        case stabilityChange      = "stability_change"
+        case typicalTimelineWeeks = "typical_timeline_weeks"
+    }
+
+    var isRegression: Bool { type.lowercased() == "regression" }
+
+    /// "Back Squat – Reduce to Bodyweight Only" → "Reduce to bodyweight only"
+    var instruction: String {
+        let parts = name.components(separatedBy: " – ")
+        let tail = parts.count > 1 ? parts.dropFirst().joined(separator: " – ") : name
+        return tail.prefix(1).uppercased() + tail.dropFirst()
     }
 }
 
@@ -1610,12 +1687,19 @@ struct SupabaseRehabExercise: Decodable {
 
     /// Converts to an `Exercise` with all rehab-specific fields populated.
     func toExercise() -> Exercise {
-        Exercise(
+        let repsLower = (repsOrDuration ?? "").lowercased()
+        let looksLikeHold = repsLower.contains("hold")
+            || repsLower.range(of: #"^\s*\d+(\s*-\s*\d+)?\s*s(ec)?\b"#, options: .regularExpression) != nil
+        var tags = ["rehab", "therapeutic", rehabPhase]
+        if (movementPattern ?? "").lowercased().contains("isometric") && looksLikeHold {
+            tags.append("isometric")
+        }
+        return Exercise(
             id: SupabaseService.stableUUID(from: rehabExerciseId),
             name: name,
             category: "Rehab",
             movementPattern: movementPattern ?? "rehab",
-            movementTags: ["rehab", "therapeutic", rehabPhase],
+            movementTags: tags,
             primaryMuscles: primaryMuscle.map { [$0] } ?? [],
             secondaryMuscles: SupabaseService.splitMuscleList(secondaryMuscles),
             equipment: [equipment ?? "Bodyweight"],
@@ -1638,7 +1722,10 @@ struct SupabaseRehabExercise: Decodable {
             impactLoad: impactLoad ?? 0,
             shoulderLoad: shoulderLoad ?? 0,
             balanceComplexity: 0,
-            sourceId: rehabExerciseId
+            sourceId: rehabExerciseId,
+            exerciseType: "rehab",
+            defaultSets: sets,
+            defaultReps: repsOrDuration
         )
     }
 }

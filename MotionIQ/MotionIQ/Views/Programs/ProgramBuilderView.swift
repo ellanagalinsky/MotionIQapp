@@ -103,8 +103,6 @@ struct ProgramBuilderView: View {
         viewModel.clinicalMapping = appState.clinicalContraindicationMap
         viewModel.contraindications = appState.contraindicationsByExercise
         viewModel.modifications = appState.exerciseModifications
-        viewModel.rawModifications = appState.rawModifications
-        viewModel.rawContraindications = appState.contraindicationsByExercise.values.flatMap { $0 }
         viewModel.prehabCatalog = appState.prehabCatalog
         viewModel.rehabCatalog = appState.rehabCatalog
         viewModel.progressionCatalog = appState.progressionCatalog

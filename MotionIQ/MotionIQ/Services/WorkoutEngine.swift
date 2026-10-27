@@ -285,7 +285,10 @@ enum WorkoutEngine {
                            "hack squat", "belt squat", "chest press",
                            "shoulder press machine", "t-bar"],
         .resistanceBands: ["resistance band", "band"],
-        .pullUpBar:       ["pull-up bar", "bar", "rig", "parallel bars"],
+        // A bare "bar" used to be in this list, which let a pull-up bar
+        // satisfy every barbell exercise.
+        .pullUpBar:       ["pull-up bar", "pull up bar", "pullup bar", "pull_up_bar",
+                           "chin-up bar", "chin up bar", "rig", "parallel bars"],
         .bench:           ["bench", "incline bench", "decline bench",
                            "preacher bench", "back extension bench"],
         .rack:            ["rack"],
@@ -691,18 +694,40 @@ enum WorkoutEngine {
 
     // MARK: - Helpers
 
-    /// Estimates workout duration from the exercises list.
-    /// Accounts for set time (~45s per set), rest between sets,
-    /// and transitions between exercises (~30s).
-    private static func estimateDuration(exercises: [WorkoutExercise]) -> Int {
-        var totalSeconds = 0
+    /// Estimates a workout's length in minutes from its prescriptions: work
+    /// time per set (holds use their seconds, reps about 3.5 s each), rest
+    /// between sets, a 45 s change-over per exercise, and a 5 min warm-up when
+    /// the session has strength work. Rounded up to 5 minutes.
+    static func estimateDuration(exercises: [WorkoutExercise]) -> Int {
+        guard !exercises.isEmpty else { return 0 }
+        var total = 0.0
+        var hasStrength = false
         for we in exercises {
-            let setTime = 45 * we.sets
-            let restTime = we.restSeconds * max(0, we.sets - 1)
-            let transition = 30
-            totalSeconds += setTime + restTime + transition
+            let work = workSeconds(for: we.reps)
+            total += Double(we.sets) * work
+            total += Double(max(0, we.sets - 1) * we.restSeconds)
+            total += 45
+            if !we.exercise.isTherapeutic { hasStrength = true }
         }
-        return max(1, totalSeconds / 60)
+        if hasStrength { total += 300 }
+        let minutes = Int((total / 60).rounded(.up))
+        return max(5, ((minutes + 4) / 5) * 5)
+    }
+
+    /// Seconds of work one set takes, read from the reps string.
+    static func workSeconds(for reps: String) -> Double {
+        let lower = reps.lowercased()
+        let numbers = lower.split(whereSeparator: { !$0.isNumber }).compactMap { Double($0) }
+        if lower.contains("min"), let n = numbers.first { return n * 60 }
+        let isHold = lower.contains("sec") || lower.contains("hold")
+            || lower.range(of: #"\d\s*s\b"#, options: .regularExpression) != nil
+        if isHold {
+            // "10 × 5 s": ten holds of five seconds
+            if (lower.contains("×") || lower.contains(" x ")), numbers.count >= 2 { return numbers[0] * numbers[1] }
+            return numbers.max() ?? 30
+        }
+        if lower.contains("amrap") { return 45 }
+        return (numbers.max() ?? 10) * 3.5
     }
 
     /// Builds a human-readable workout name from the target muscles and goal.

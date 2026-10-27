@@ -93,7 +93,10 @@ enum PrehabSelector {
             videoURL: "",
             isRehab: true,
             isPrehab: true,
-            sourceId: row.prehabId
+            sourceId: row.prehabId,
+            exerciseType: "prehab",
+            defaultSets: row.sets,
+            defaultReps: row.repsOrDuration
         )
     }
 }

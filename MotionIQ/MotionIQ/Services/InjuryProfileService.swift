@@ -336,7 +336,7 @@ enum InjuryToleranceBuilder {
                 // the closure body referenced only `row` and `region`,
                 // never the iterated injury).
                 let catalogMatches = catalog.filter { row in
-                    row.bodyRegion?.lowercased() == region.lowercased()
+                    row.resolvedRegionKey == region.lowercased()
                 }
                 let catalogLoad = catalogMatches.compactMap(\.loadTolerance).min()
                 let catalogStability = catalogMatches.compactMap(\.stabilityTolerance).min()
@@ -358,7 +358,7 @@ enum InjuryToleranceBuilder {
                 // Same fix as above — match catalog rows on bodyRegion
                 // equality, not via a no-op contains over regionInjuries.
                 let catalogMatches = catalog.filter { row in
-                    row.bodyRegion?.lowercased() == region.lowercased()
+                    row.resolvedRegionKey == region.lowercased()
                 }
                 for row in catalogMatches {
                     let dbPatterns = (row.restrictedMovements ?? "")

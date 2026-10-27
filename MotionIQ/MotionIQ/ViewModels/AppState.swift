@@ -50,7 +50,12 @@ class AppState {
 
     /// The rules the active flare-ups impose on exercise choice.
     var flareGuard: FlareGuard {
-        FlareGuard(flares: activeFlareUps, injuries: selectedInjuries, contraindications: contraindicationsByExercise)
+        FlareGuard(
+            flares: activeFlareUps,
+            injuries: selectedInjuries,
+            contraindications: contraindicationsByExercise,
+            ruleIndex: InjuryRuleIndex(injuries: selectedInjuries, catalog: injuryCatalog)
+        )
     }
 
     /// Everything that must stay out of new workouts: pain-paused exercises
@@ -99,7 +104,6 @@ class AppState {
     /// `exerciseModifications`. The classifier and prehab/progression
     /// services use the raw shape (mod_id, side, load_change, etc.)
     /// that the app-model conversion drops.
-    private(set) var rawModifications: [SupabaseModification] = []
 
     /// 255-row clinical injury catalog from Supabase. Used to enrich
     /// body-map taps with `load_tolerance`, `restricted_movements`,
@@ -157,19 +161,37 @@ class AppState {
             // Refresh the rehab catalog whenever injuries change so new
             // injury regions are covered. Only re-fetches if the set of
             // active regions actually changed (avoids redundant network calls).
-            let newRegions = Set(ExerciseFilterService.injuredRegionKeys(from: selectedInjuries.filter(\.isActive)))
-            let loadedRegions = Set(rehabCatalog.map(\.bodyRegion))
-            let hasNewRegion = !newRegions.isEmpty && !newRegions.isSubset(of: loadedRegions)
-            if hasNewRegion {
+            // The whole rehab catalog is a few hundred rows; keep all of it so
+            // region matching (including the "general" rows) happens on device.
+            if rehabCatalog.isEmpty, !selectedInjuries.filter(\.isActive).isEmpty {
                 Task { [weak self] in
                     guard let self else { return }
-                    if let updated = try? await SupabaseService.fetchRehabExercises(
-                        bodyRegions: Array(newRegions)
-                    ) {
+                    if let updated = try? await SupabaseService.fetchRehabExercises() {
                         await MainActor.run { self.rehabCatalog = updated }
                     }
                 }
             }
+            // The contraindication rows on hand are specific to the injuries
+            Task { [weak self] in await self?.refreshContraindications() }
+        }
+    }
+
+    /// Clinical injury ids the contraindication rows on hand were fetched for.
+    private var loadedContraindicationIDs: Set<String> = []
+
+    /// Loads the contraindication rows for the person's current injuries,
+    /// resolved through the injury catalog (none when they have no injuries).
+    /// Skips the network when the resolved set has not changed.
+    func refreshContraindications(force: Bool = false) async {
+        let ids = InjuryRuleIndex(injuries: selectedInjuries, catalog: injuryCatalog).allInjuryIDs
+        guard force || ids != loadedContraindicationIDs else { return }
+        do {
+            let rows = try await SupabaseService.fetchContraindications(injuryIDs: Array(ids))
+            contraindicationsByExercise = Dictionary(grouping: rows, by: \.exerciseId)
+            loadedContraindicationIDs = ids
+            print("AppState: loaded \(rows.count) contraindication rows for \(ids.count) clinical injuries")
+        } catch {
+            print("AppState: contraindications failed — keeping what is loaded. \(error.localizedDescription)")
         }
     }
 
@@ -376,10 +398,6 @@ class AppState {
             maxAttempts: 2
         ) { try await SupabaseService.fetchExercises() }
 
-        async let contrasAttempt: Result<[ContraindicationRow], Error> = Self.attempt(
-            maxAttempts: 1
-        ) { try await SupabaseService.fetchContraindications() }
-
         async let modsAttempt: Result<[SupabaseModification], Error> = Self.attempt(
             maxAttempts: 1
         ) { try await SupabaseService.fetchModifications() }
@@ -397,13 +415,11 @@ class AppState {
         ) { try await SupabaseService.fetchPrehabExercises() }
 
         // Rehab catalog — only fetch regions the user actually has injuries in.
-        // Avoids loading all 28+ rehab exercises when a user has no injuries.
-        let activeRegions = Array(
-            ExerciseFilterService.injuredRegionKeys(from: selectedInjuries.filter(\.isActive))
-        )
+        // All rehab rows (a few hundred); region matching happens on device so
+        // the "general" rows and prevention-focused rows are never left out.
         async let rehabAttempt: Result<[SupabaseRehabExercise], Error> = Self.attempt(
             maxAttempts: 1
-        ) { try await SupabaseService.fetchRehabExercises(bodyRegions: activeRegions) }
+        ) { try await SupabaseService.fetchRehabExercises() }
 
         // Exercises — critical. On failure populate the offline seed.
         switch await exercisesAttempt {
@@ -424,32 +440,21 @@ class AppState {
             }
         }
 
-        // Contraindications — non-critical. Empty dict is a safe default.
-        switch await contrasAttempt {
-        case .success(let contras):
-            contraindicationsByExercise = Dictionary(grouping: contras, by: \.exerciseId)
-            print("AppState: loaded \(contras.count) contraindication rows from Supabase")
-        case .failure(let error):
-            contraindicationsByExercise = [:]
-            print("AppState: contraindications failed — using empty set. \(error.localizedDescription)")
-        }
-
         // Modifications — non-critical. Empty list is a safe default.
         switch await modsAttempt {
         case .success(let mods):
-            rawModifications = mods
             exerciseModifications = mods.map { mod in
-                let baseUUID = SupabaseService.stableUUID(from: mod.baseExerciseId).uuidString.lowercased()
-                return ExerciseModification(
-                    baseExerciseId: baseUUID,
-                    modifiedExerciseId: mod.modId,
-                    condition: mod.injuryId,
-                    reason: mod.description ?? mod.modificationName
+                ExerciseModification(
+                    baseExerciseId: SupabaseService.stableUUID(from: mod.baseExerciseId).uuidString.lowercased(),
+                    injuryId: mod.injuryId,
+                    name: mod.modificationName,
+                    instruction: mod.description ?? "",
+                    loadChange: mod.loadChange,
+                    stabilityChange: mod.stabilityChange
                 )
             }
             print("AppState: loaded \(exerciseModifications.count) modification rules from Supabase")
         case .failure(let error):
-            rawModifications = []
             exerciseModifications = []
             print("AppState: modifications failed — using empty set. \(error.localizedDescription)")
         }
@@ -464,6 +469,11 @@ class AppState {
             injuryCatalog = []
             print("AppState: injury catalog failed — \(error.localizedDescription)")
         }
+
+        // Contraindication rows are keyed by clinical injury ids and the table
+        // is far bigger than one request can return, so only the rows for the
+        // person's own injuries are fetched, resolved through the catalog above.
+        await refreshContraindications()
 
         // Progression catalog — non-critical. Generator falls back to
         // straight prescription when this is empty.
@@ -991,9 +1001,7 @@ class AppState {
             where !programs[p].workouts[w].isCompleted
                 && programs[p].workouts[w].id != excludingWorkoutID
                 && window.contains(programs[p].workouts[w].weekNumber) {
-                if let rewritten = rules.rewrite(
-                    programs[p].workouts[w], catalog: allExercises, modifications: exerciseModifications
-                ) {
+                if let rewritten = rules.rewrite(programs[p].workouts[w]) {
                     programs[p].workouts[w] = rewritten
                     touched.append(rewritten)
                 }
@@ -1402,14 +1410,15 @@ class AppState {
     }
 
     func generateTodayWorkout(goal: TrainingGoal) {
-        let tolerance = InjuryToleranceBuilder.build(from: selectedInjuries)
+        let tolerance = InjuryToleranceBuilder.build(from: selectedInjuries, catalog: injuryCatalog)
         let result = ExerciseFilterService().filterWithSubstitutions(
             exercises: allExercises,
             selectedMuscles: selectedMuscles,
             selectedInjuries: selectedInjuries,
             contraindications: contraindicationsByExercise,
             modifications: exerciseModifications,
-            injuryTolerance: tolerance
+            injuryTolerance: tolerance,
+            ruleIndex: InjuryRuleIndex(injuries: selectedInjuries, catalog: injuryCatalog)
         )
         lastSubstitutions = result.substitutions
         let generator = WorkoutGenerator(clinicalMapping: clinicalContraindicationMap)
@@ -1455,14 +1464,15 @@ class AppState {
     #endif
 
     private func updateFilteredExercises() {
-        let tolerance = InjuryToleranceBuilder.build(from: selectedInjuries)
+        let tolerance = InjuryToleranceBuilder.build(from: selectedInjuries, catalog: injuryCatalog)
         let result = ExerciseFilterService().filterWithSubstitutions(
             exercises: allExercises,
             selectedMuscles: selectedMuscles,
             selectedInjuries: selectedInjuries,
             contraindications: contraindicationsByExercise,
             modifications: exerciseModifications,
-            injuryTolerance: tolerance
+            injuryTolerance: tolerance,
+            ruleIndex: InjuryRuleIndex(injuries: selectedInjuries, catalog: injuryCatalog)
         )
         filteredExercises = result.exercises
         lastSubstitutions = result.substitutions

@@ -47,14 +47,6 @@ class ProgramBuilderViewModel {
     /// Used to substitute contraindicated exercises with safer variants.
     var modifications: [ExerciseModification] = []
 
-    /// Raw `SupabaseModification` rows — needed by `ExerciseClassifier`
-    /// which keys mods by base_exercise_id and reads side/load_change.
-    var rawModifications: [SupabaseModification] = []
-
-    /// Raw contraindication rows in list form (the classifier wants a
-    /// flat array, while the legacy filter wants the keyed dictionary).
-    var rawContraindications: [ContraindicationRow] = []
-
     /// Prehab catalog from Supabase — used to build the activation
     /// Block A at the start of every generated session.
     var prehabCatalog: [SupabasePrehabExercise] = []
@@ -165,11 +157,18 @@ class ProgramBuilderViewModel {
         let trainingGoal = goal.trainingGoal
         let generator = WorkoutGenerator(clinicalMapping: clinicalMapping)
         let activeInjuries = injuries.filter(\.isActive)
-        // Drop pain-paused exercises, then shuffle so each run produces a
-        // different exercise order and different program variety.
-        let exercises = exercises
-            .filter { !suppressedExerciseIDs.contains($0.id) }
-            .shuffled()
+        // The clinical rule rows are keyed by diagnosis ids; resolve the
+        // person's injuries to them once for the whole build.
+        let ruleIndex = InjuryRuleIndex(injuries: activeInjuries, catalog: injuryCatalog)
+        print("[ProgramBuilder] rule index: \(ruleIndex.allInjuryIDs.count) clinical injury rows for \(activeInjuries.count) active injuries; catalog \(injuryCatalog.count) rows")
+        // Only what the person can actually do: drop pain-paused exercises and
+        // anything that needs gym equipment they don't have, then shuffle so
+        // each run produces a different exercise order.
+        let equipment = currentUser?.equipment ?? []
+        let exercises = EquipmentAvailability.allowed(
+            exercises.filter { !suppressedExerciseIDs.contains($0.id) },
+            equipment: equipment
+        ).shuffled()
 
         let splits: [WorkoutDay]
         let workoutNames: [String]
@@ -354,8 +353,11 @@ class ProgramBuilderViewModel {
         // Convert the dedicated rehab catalog to Exercise objects once,
         // then merge them into rehab/rehabStrength day pools below.
         // Pain-paused and flare-excluded exercises stay out of the rehab pool too
-        let rehabExercises = rehabCatalog.map { $0.toExercise() }
-            .filter { !suppressedExerciseIDs.contains($0.id) }
+        let rehabExercises = EquipmentAvailability.allowed(
+            rehabCatalog.map { $0.toExercise() }.filter { !suppressedExerciseIDs.contains($0.id) },
+            equipment: equipment,
+            floor: 1
+        )
 
         // Goal-driven pool composition rules:
         //   .rehabilitation  → pool = rehab_exercises ONLY (no main table)
@@ -510,7 +512,10 @@ class ProgramBuilderViewModel {
                 blockAExercises = []
             }
             let blockA = blockAExercises.enumerated().map { i, ex in
-                WorkoutExercise(exercise: ex, sets: 2, reps: "10-12",
+                // The catalog's own dose when it has one, else a light activation set
+                WorkoutExercise(exercise: ex,
+                                sets: ex.defaultSets ?? 2,
+                                reps: ex.defaultReps.map(WorkoutGenerator.normalizeReps) ?? "10-12",
                                 restSeconds: 30,
                                 notes: "Activation — prepare for the working set",
                                 order: i)
@@ -540,7 +545,7 @@ class ProgramBuilderViewModel {
             )
 
             let strengthBlock: [WorkoutExercise]
-            var estimatedDuration = 50
+            var estimatedDuration: Int? = nil   // AI may supply one; otherwise estimated from the prescriptions
 
             if let aiResult = await AIWorkoutService.generateWorkout(
                 context: aiContext,
@@ -560,7 +565,8 @@ class ProgramBuilderViewModel {
                     selectedInjuries: injuriesAffectingDay,
                     contraindications: contraindications,
                     modifications: modifications,
-                    injuryTolerance: dayTolerance
+                    injuryTolerance: dayTolerance,
+                    ruleIndex: ruleIndex
                 )
                 let safeIDs = Set(safetyResult.exercises.map { $0.id })
 
@@ -623,9 +629,11 @@ class ProgramBuilderViewModel {
                     let classified = ExerciseClassifier.classifyExercises(
                         exercises: basePool,
                         injuries: injuriesAffectingDay,
-                        contraindications: rawContraindications,
-                        modifications: rawModifications
+                        contraindications: contraindications,
+                        modifications: modifications,
+                        ruleIndex: ruleIndex
                     )
+                    print("[ProgramBuilder] '\(name)' classifier: \(classified.safeExercises.count) safe, \(classified.modifiedExercises.count) modified, \(classified.blockedExercises.count) blocked, \(classified.rehabExercises.count) rehab")
                     // The catalog has carried duplicate ids before; keep the first
                     let subs = Dictionary(classified.modifiedExercises.map { (ex, reason) in
                         (ex.id, Substitution(exercise: ex, originalExerciseId: ex.id,
@@ -647,7 +655,8 @@ class ProgramBuilderViewModel {
                         selectedInjuries: injuriesAffectingDay,
                         contraindications: contraindications,
                         modifications: modifications,
-                        injuryTolerance: dayTolerance
+                        injuryTolerance: dayTolerance,
+                        ruleIndex: ruleIndex
                     )
                     filtered = FilterResult(exercises: raw.exercises.shuffled(), substitutions: raw.substitutions)
                 }
@@ -663,19 +672,26 @@ class ProgramBuilderViewModel {
                 )
 
                 strengthBlock = items.enumerated().map { i, item in
-                    let adapted = ProgressionSelector.regressIfNeeded(
-                        item.exercise,
+                    // Catalog advice travels with the lift: a modification
+                    // that keeps it safe, or an easier version while healing.
+                    var notes: [String] = []
+                    if let mod = item.modificationReason, item.isSubstitution {
+                        notes.append(mod)
+                    }
+                    if let regress = ProgressionSelector.regressionNote(
+                        for: item.exercise,
                         injuries: injuriesAffectingDay,
                         catalog: progressionCatalog,
-                        allExercises: exercises
-                    )
-                    let didRegress = adapted.id != item.exercise.id
+                        ruleIndex: ruleIndex
+                    ) {
+                        notes.append(regress)
+                    }
                     return WorkoutExercise(
-                        exercise: adapted,
+                        exercise: item.exercise,
                         sets: item.sets,
                         reps: item.reps,
                         restSeconds: 90,
-                        notes: didRegress ? "Regressed variant — injury-aware" : nil,
+                        notes: notes.isEmpty ? nil : notes.joined(separator: " "),
                         order: blockA.count + i
                     )
                 }
@@ -698,6 +714,9 @@ class ProgramBuilderViewModel {
             }
             let workoutExercises = blockA + dedupedStrength
             print("[ProgramBuilder] '\(name)' assembled \(blockA.count) prehab + \(strengthBlock.count) strength = \(workoutExercises.count) total")
+            print("[ProgramBuilder] '\(name)' exercises: " + workoutExercises.map {
+                "\($0.exercise.name) [\($0.exercise.equipment.joined(separator: "/"))] \($0.sets)×\($0.reps)" + ($0.notes.map { " {\($0.prefix(60))}" } ?? "")
+            }.joined(separator: " | "))
 
             // Remember which STRENGTH exercises were used so the next day
             // pulls distinct ones. Rehab/prehab/mobility movements are
@@ -722,7 +741,7 @@ class ProgramBuilderViewModel {
                 dayNumber: index + 1,
                 name: name,
                 exercises: workoutExercises,
-                estimatedDuration: estimatedDuration
+                estimatedDuration: estimatedDuration ?? WorkoutEngine.estimateDuration(exercises: workoutExercises)
             ))
         }
 
@@ -868,7 +887,13 @@ class ProgramBuilderViewModel {
         var out: Set<String> = []
         for key in keys {
             out.insert(key)
+            // Rows tagged "general" are written for any injury
+            out.insert("general")
             switch key {
+            case "hamstring":
+                out.formUnion(["hamstring", "hamstrings", "upper_leg", "thigh", "quadriceps", "quad"])
+            case "shin":
+                out.formUnion(["shin", "lower_leg", "calf", "tibialis", "achilles"])
             case "neck":
                 out.formUnion(["neck", "cervical", "cervical_spine"])
             case "lower_back":
@@ -880,7 +905,7 @@ class ProgramBuilderViewModel {
             case "knee":
                 out.formUnion(["knee", "patella", "meniscus", "acl", "mcl", "tibiofemoral"])
             case "ankle":
-                out.formUnion(["ankle", "achilles", "talocrural"])
+                out.formUnion(["ankle", "achilles", "talocrural", "foot", "plantar", "calf"])
             case "hip":
                 out.formUnion(["hip", "glute", "gluteus", "femoroacetabular"])
             case "elbow":
@@ -952,7 +977,7 @@ class ProgramBuilderViewModel {
                     dayNumber: template.dayNumber,
                     name: template.name + (isDeload ? " (Deload)" : ""),
                     exercises: exercises,
-                    estimatedDuration: template.estimatedDuration
+                    estimatedDuration: WorkoutEngine.estimateDuration(exercises: exercises)
                 ))
             }
         }

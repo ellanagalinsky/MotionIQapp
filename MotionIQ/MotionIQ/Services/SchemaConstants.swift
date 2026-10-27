@@ -18,14 +18,11 @@ enum DBTables {
     /// with the type of progression (load / stability / rom / complexity / tempo).
     static let progressions = "progressions"
 
-    /// Curated prehab/activation exercises. Kept separate from `exercises`
-    /// when entries are prehab-only and not part of the main strength catalog.
-    static let prehabExercises = "prehab_exercises"
-
-    /// Diagnosis-specific therapeutic exercises. Completely separate from
-    /// the strength/prehab catalog — fetched only when the user has an
-    /// active injury and a rehab or rehabStrength goal is selected.
-    static let rehabExercises = "rehab_exercises"
+    /// Prehab and rehab rows live in `exercises` (`is_prehab` / `is_rehab`);
+    /// there are no separate tables. `fetchPrehabExercises` and
+    /// `fetchRehabExercises` alias the columns they need from `exercises`.
+    static let prehabExercises = exercises
+    static let rehabExercises = exercises
 
     // MARK: User-scoped (write)
 
