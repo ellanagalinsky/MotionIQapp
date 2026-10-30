@@ -258,6 +258,7 @@ class AppState {
         let activeCount = programs.filter(\.isActive).count
         var newProgram = program
         newProgram.isActive = activeCount < ProgramViewModel.maxActivePrograms
+        if newProgram.isActive, newProgram.startedAt == nil { newProgram.startedAt = Date() }
         programs.insert(newProgram, at: 0)
 
         guard let userID = cloudUserID else { return }
@@ -280,9 +281,25 @@ class AppState {
     ///
     /// Safe to call repeatedly — idempotent. Programs whose workouts are
     /// already clean are untouched.
+    /// Moves each active program's week forward with the calendar, counted
+    /// from the day it was started, so a missed session never freezes the
+    /// program. Weeks only move forward; finishing a week early still
+    /// advances it (see `completeWorkout`).
+    func syncProgramWeeks(now: Date = Date()) {
+        for i in programs.indices where programs[i].isActive {
+            if programs[i].startedAt == nil {
+                programs[i].startedAt = now
+                continue
+            }
+            if let week = programs[i].calendarWeek(on: now), week > programs[i].currentWeek {
+                programs[i].currentWeek = week
+            }
+        }
+    }
+
     func repairStaleSplitWorkouts() {
         var didMutate = false
-        for pIdx in programs.indices {
+        for pIdx in programs.indices where !programs[pIdx].isPlanned {
             for wIdx in programs[pIdx].workouts.indices {
                 let workout = programs[pIdx].workouts[wIdx]
                 let focus = SplitFocus.fromWorkoutName(workout.name)

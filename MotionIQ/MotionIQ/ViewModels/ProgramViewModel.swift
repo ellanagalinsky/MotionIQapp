@@ -47,6 +47,7 @@ class ProgramViewModel {
             programs[idx].isActive = false
         } else if !atActiveCap {
             programs[idx].isActive = true
+            if programs[idx].startedAt == nil { programs[idx].startedAt = Date() }
         }
     }
 

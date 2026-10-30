@@ -1176,7 +1176,9 @@ struct SupabaseExercise: Decodable {
 
         var tags: [String] = []
         let lowerPattern = pattern.lowercased()
-        if ["squat", "hinge", "push", "pull", "lunge", "carry", "gait_locomotion"].contains(lowerPattern) {
+        if ["squat", "hinge", "push", "pull", "lunge", "carry", "gait_locomotion",
+            "overhead_press", "vertical_push", "horizontal_push", "vertical_pull", "horizontal_pull", "row", "press"]
+            .contains(lowerPattern) {
             tags.append("compound")
         }
         if ["rotation", "anti-rotation", "anti_rotation", "isometric_stability"].contains(lowerPattern) {

@@ -719,6 +719,9 @@ enum WorkoutEngine {
         let lower = reps.lowercased()
         let numbers = lower.split(whereSeparator: { !$0.isNumber }).compactMap { Double($0) }
         if lower.contains("min"), let n = numbers.first { return n * 60 }
+        // Running: about 5:30 per km at an easy-to-moderate pace
+        if lower.contains("km"), let n = numbers.first { return n * 330 }
+        if lower.range(of: #"\d\s*m\b"#, options: .regularExpression) != nil, let n = numbers.first { return n * 0.33 }
         let isHold = lower.contains("sec") || lower.contains("hold")
             || lower.range(of: #"\d\s*s\b"#, options: .regularExpression) != nil
         if isHold {

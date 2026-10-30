@@ -22,6 +22,12 @@ struct ProgramBuilderView: View {
                     DurationPickerView(selection: $viewModel.selectedDuration)
                 case .goal:
                     GoalSelectionView(selection: $viewModel.selectedGoal)
+                case .schedule:
+                    SchedulePickerView(
+                        daysPerWeek: $viewModel.selectedDaysPerWeek,
+                        sessionMinutes: $viewModel.selectedSessionMinutes,
+                        goal: viewModel.selectedGoal
+                    )
                 case .generating:
                     ProgramGeneratingView()
                 case .review:
@@ -38,6 +44,7 @@ struct ProgramBuilderView: View {
             .background(DesignSystem.Colors.background.ignoresSafeArea())
             .onAppear {
                 syncViewModel()
+                viewModel.suggestScheduleIfNeeded()
                 if let goal = initialGoal, let duration = initialDuration,
                    viewModel.builderStep == .duration {
                     viewModel.selectedGoal = goal
@@ -77,7 +84,7 @@ struct ProgramBuilderView: View {
                     }
                 }
                 
-                if viewModel.builderStep == .goal || viewModel.builderStep == .review {
+                if [.goal, .schedule, .review].contains(viewModel.builderStep) {
                     ToolbarItem(placement: .navigation) {
                         Button {
                             viewModel.goBack()
@@ -108,15 +115,13 @@ struct ProgramBuilderView: View {
         viewModel.progressionCatalog = appState.progressionCatalog
         viewModel.injuryCatalog = appState.injuryCatalog
         viewModel.currentUser = appState.currentUser
-        // Pass the active program's week so the AI applies the right
-        // progressive overload block — week 3 gets heavier than week 1.
-        viewModel.currentWeekOverride = appState.programs.first(where: { $0.isActive })?.currentWeek ?? 1
     }
 
     private var navigationTitle: String {
         switch viewModel.builderStep {
         case .duration: "Program Duration"
         case .goal: "Program Goal"
+        case .schedule: "Your Week"
         case .generating: "Building Program"
         case .review: "Your Program"
         }

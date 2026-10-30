@@ -271,6 +271,89 @@ at the end. Item 6 is Phase 3.**
   catalog notes such as "Resistance band only: replace free weights with band…"
   to the lifts it kept with a modification.
 
+---
+
+## Phase 2 changes (2026-10-29 → 10-30)
+
+The week is now planned from an explicit template instead of a name-matched
+pool and a "two per pattern" cap. Files: `Services/ProgramTemplates.swift`
+(templates), `Services/ProgramPlanner.swift` (slot filling, volume, expansion),
+`Services/SyntheticExercises.swift` (run blocks), `Views/Programs/
+SchedulePickerView.swift` (the new builder step).
+
+- **Schedule.** The builder asks for days per week (3, 4, 5) and session length
+  (30 to 75 min) after the goal; defaults follow experience level. A program
+  remembers both. Onboarding's first program uses the defaults.
+- **Templates per goal and day count.** Strength: full body ×3, upper/lower ×4,
+  push/pull/legs/upper/lower ×5 (2 and 6 days also covered). Each day lists
+  pattern slots with a role: primary, secondary or accessory. Rehab + Strength
+  wraps the same days in a rehab opener and gives up one accessory; Rehab is
+  two or three PT sessions plus mobility; Return to Working Out runs three
+  phases (Re-establish: full body, 2 sets, RPE 5; Foundation: up to 4 days,
+  RPE 6; Progression: the full split); Calisthenics has push, pull, lower and
+  core skill days on a bodyweight pool with ladders; Hyrox has run intervals,
+  a strength day, a compromised run, a station circuit and a long run.
+- **Fixed primaries, rotating accessories.** The primary lift for each pattern
+  is chosen once (coach's preferred lifts first: back squat, deadlift, bench,
+  overhead press, barbell row, pull-up; specialised variants such as Z-press or
+  snatch-grip go to secondary slots) and reused on every day and in every
+  block. Accessories are re-picked each 4-week block, avoiding last block's.
+- **Weekly volume per muscle.** A ledger credits primary movers a full set and
+  secondary half; the target is 10 (beginner), 14, 17 or 20 (elite) sets a week,
+  halved for conditioning. After the slots are filled, a top-up adds at most two
+  accessories per day for the most under-served muscles, one per muscle, while
+  the session stays inside its length; a trim takes sets off accessories for
+  muscles far over the band. The Pull day now has five to seven exercises.
+- **Session length is enforced** with the duration estimator: primaries always
+  fit, everything else only while the estimate stays within the chosen minutes.
+- **Blocks and deloads.** Four-week blocks: sets +1 from week 3, effort 7 → 8
+  (strength), a deload (half sets, RPE 6) in the last week of each block for
+  programs of 8 weeks or more. Calisthenics progresses reps (+2 a week) and moves
+  one rung up the ladder per block. Rehab and Return-to-Working-Out never deload.
+- **Day of week.** `Workout.dayNumber` is now the weekday the plan placed the
+  session on, so Home's "today" matches the split. Programs carry
+  `plannerVersion = 2`; the name-based split repair and the render-time split
+  filter leave them alone.
+- **Calendar weeks.** A program records `startedAt` when it becomes active and
+  `AppState.syncProgramWeeks` moves `currentWeek` forward with the calendar on
+  launch and foreground, so a missed session no longer freezes the program.
+  Finishing a week early still advances it.
+- **Catalog fixes along the way.** Overhead-press, row and press patterns now
+  count as compounds (a pike push-up was filling isolation slots); rehab rows
+  that carry a strength tier (calf raises, leg curls) are usable as accessories;
+  near-duplicate names ("Banded Clamshell" / "Clamshell with Band") collapse.
+- **Removed.** The per-goal 7-day switch, `exercisesForSplit`, `expandWeeks`,
+  `qualifiesAsStrength` and the AI-first branch in the builder (the AI service
+  stays for later; the switch is still off).
+
+### Verified in the simulator (2026-10-30)
+
+- Strength, 8 weeks, 4 days, 60 min, intermediate, no injury: Upper A / Lower A
+  / Upper B / Lower B on Mon/Tue/Thu/Fri, 5 to 7 exercises a day at 60 to 65
+  min, the same primaries in block 2 with different accessories.
+- Hyrox, 8 weeks, 5 days: run intervals (4 × 1 km with a pacing note), a
+  strength day, a compromised run with stations, a station circuit, a long run.
+- Calisthenics, 8 weeks, 3 days: push, pull and lower skill days from a
+  bodyweight pool; block 2 moved each ladder up a rung.
+- Return to Working Out, 8 weeks, 4 days, moderate ACL: Re-establish full-body
+  weeks 1–2 with the knee opener, Foundation weeks 3–5 as upper/lower, then
+  Progression; upper days untouched by the knee, lower days restricted to
+  goblet squats, hip thrusts and calf work.
+- Rehab + Strength, 4 weeks, 3 days, moderate ACL: upper day at full strength,
+  lower and full days opening with clamshell, single-leg balance, terminal knee
+  extension and wall sit.
+
+### Seen during Phase 2 verification, left for Phase 3
+
+- A moderate knee injury blocks every hinge (deadlift, RDL) through the knee's
+  axial-compression cap, so lower days get two lifts. The caps are a proxy for
+  loaded squatting and should not apply to hinges; the single safety engine in
+  Phase 3 should use pattern tokens for that.
+- The Rehab goal can be picked without an active injury in the builder's goal
+  list (the Programs grid gates it); the resulting day is a grab-bag.
+- The catalog has no non-rehab calf raise and no bodyweight pulling exercise;
+  the planner works around the first, not the second.
+
 ### Seen during verification, left for the next phases
 
 - A Push day took three face-pull variants because rear deltoids count as a push

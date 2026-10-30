@@ -126,8 +126,13 @@ struct WorkoutDetailWithNotesView: View {
     /// the user never sees a mismatched exercise even if the heal hasn't
     /// run yet.
     private var displayedExercises: [WorkoutExercise] {
-        let focus = SplitFocus.fromWorkoutName(workout.name)
         let sorted = appState.visibleExercises(in: workout).sorted { $0.order < $1.order }
+        // Planned programs place every exercise on purpose (core on a lower
+        // day, carries on a run day); only name-era programs need the filter.
+        if let program = appState.programs.first(where: { $0.id == workout.programId }), program.isPlanned {
+            return sorted
+        }
+        let focus = SplitFocus.fromWorkoutName(workout.name)
         guard focus != .general else { return sorted }
         return sorted.filter {
             WorkoutGenerator.matchesSplitFocus($0.exercise, focus: focus)

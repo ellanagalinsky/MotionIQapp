@@ -222,6 +222,42 @@ struct WorkoutGenerator {
         }
     }
 
+    // MARK: - Slot prescriptions (used by ProgramPlanner)
+
+    /// Sets and reps for an exercise filling a slot of the given role.
+    /// Therapeutic and isometric rows keep the catalog's own dose.
+    func slotPrescription(
+        for exercise: Exercise,
+        role: SlotRole,
+        goal: TrainingGoal,
+        experienceLevel: ExperienceLevel
+    ) -> (sets: Int, reps: String) {
+        if exercise.isTherapeutic || exercise.isIsometric,
+           let rx = Self.catalogPrescription(for: exercise) {
+            return (rx.sets, rx.reps)
+        }
+        if exercise.isCarry {
+            return (3, "45 sec")
+        }
+        let config = programConfig(for: goal, experienceLevel: experienceLevel)
+        switch role {
+        case .primary, .secondary:
+            return (config.compoundSets, config.compoundReps)
+        case .accessory:
+            return (config.isolationSets, config.isolationReps)
+        }
+    }
+
+    /// The therapeutic opener of a hybrid day: PT-protocol rehab, prehab,
+    /// isometric and mobility work for the injuries, in that priority.
+    func rehabBlock(from exercises: [Exercise], injuries: [Injury], limit: Int) -> [WorkoutItem] {
+        Array(
+            generateRehabWorkout(from: exercises, injuries: injuries, substitutions: [:])
+                .filter { $0.exercise.isTherapeutic || $0.exercise.isIsometric }
+                .prefix(limit)
+        )
+    }
+
     // MARK: - Evidence-Based Rehab Workout Generation
 
     /// Generates a rehabilitation workout tailored to specific injury sites.

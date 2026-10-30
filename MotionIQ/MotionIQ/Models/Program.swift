@@ -12,7 +12,17 @@ struct Program: Codable, Identifiable, Equatable, Hashable {
     var currentWeek: Int
     var createdAt: Date
     var isActive: Bool
-    
+    /// Sessions per week the person asked for. Nil on programs built before
+    /// schedules existed.
+    var daysPerWeek: Int?
+    /// Target session length in minutes.
+    var sessionMinutes: Int?
+    /// When the program was started. Weeks advance by calendar from here.
+    var startedAt: Date?
+    /// 2 = built by the slot planner: days carry an explicit focus and
+    /// `dayNumber` is the day of the week, so no name-based repair applies.
+    var plannerVersion: Int?
+
     init(
         id: UUID = UUID(),
         name: String,
@@ -24,7 +34,11 @@ struct Program: Codable, Identifiable, Equatable, Hashable {
         workouts: [Workout] = [],
         currentWeek: Int = 1,
         createdAt: Date = Date(),
-        isActive: Bool = false
+        isActive: Bool = false,
+        daysPerWeek: Int? = nil,
+        sessionMinutes: Int? = nil,
+        startedAt: Date? = nil,
+        plannerVersion: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -37,6 +51,24 @@ struct Program: Codable, Identifiable, Equatable, Hashable {
         self.currentWeek = currentWeek
         self.createdAt = createdAt
         self.isActive = isActive
+        self.daysPerWeek = daysPerWeek
+        self.sessionMinutes = sessionMinutes
+        self.startedAt = startedAt
+        self.plannerVersion = plannerVersion
+    }
+
+    /// Built by the slot planner (see `plannerVersion`).
+    var isPlanned: Bool { (plannerVersion ?? 1) >= 2 }
+
+    /// The week the calendar says the person is in, from `startedAt`.
+    /// Nil before the program is started.
+    func calendarWeek(on date: Date = Date()) -> Int? {
+        guard let startedAt else { return nil }
+        let calendar = Calendar.current
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: startedAt), to: calendar.startOfDay(for: date)
+        ).day ?? 0
+        return min(lengthWeeks.rawValue, max(1, days / 7 + 1))
     }
     
     /// Workouts for a specific week
@@ -49,6 +81,25 @@ struct Program: Codable, Identifiable, Equatable, Hashable {
         guard !workouts.isEmpty else { return 0 }
         let completed = workouts.filter(\.isCompleted).count
         return Double(completed) / Double(workouts.count)
+    }
+}
+
+/// How often and how long the person can train. Chosen in the program
+/// builder; defaults follow experience level.
+struct TrainingSchedule: Equatable, Hashable {
+    var daysPerWeek: Int
+    var sessionMinutes: Int
+
+    static let dayOptions = [3, 4, 5]
+    static let minuteOptions = [30, 45, 60, 75]
+
+    static func suggested(for level: ExperienceLevel) -> TrainingSchedule {
+        switch level {
+        case .beginner:     TrainingSchedule(daysPerWeek: 3, sessionMinutes: 45)
+        case .intermediate: TrainingSchedule(daysPerWeek: 4, sessionMinutes: 60)
+        case .advanced:     TrainingSchedule(daysPerWeek: 5, sessionMinutes: 60)
+        case .elite:        TrainingSchedule(daysPerWeek: 5, sessionMinutes: 75)
+        }
     }
 }
 

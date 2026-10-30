@@ -97,12 +97,16 @@ struct MainTabView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { showCheckIn = appState.needsCheckInToday }
+            if phase == .active {
+                appState.syncProgramWeeks()
+                showCheckIn = appState.needsCheckInToday
+            }
         }
         .onChange(of: appState.pendingProgramRequest) { _, request in
             if request == nil { showCheckIn = appState.needsCheckInToday }
         }
         .onAppear {
+            appState.syncProgramWeeks()
             showCheckIn = appState.needsCheckInToday
             #if canImport(UIKit)
             // Hide the system tab bar entirely — we're using our own.

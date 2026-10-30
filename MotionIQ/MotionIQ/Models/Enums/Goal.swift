@@ -156,7 +156,7 @@ enum Goal: String, Codable, CaseIterable, Identifiable, Hashable {
         case .returnToWorkout:     .rehabStrength   // gradual ramp
         case .strength:            .strength
         case .rehabilitation:      .rehab
-        case .calisthenics:        .strength        // bodyweight progressive
+        case .calisthenics:        .hypertrophy     // bodyweight skills live in the 6–15 rep range, progressed by reps and rung
         case .hyroxConditioning:   .conditioning    // metabolic + functional
         // Legacy
         case .hypertrophy:         .hypertrophy
