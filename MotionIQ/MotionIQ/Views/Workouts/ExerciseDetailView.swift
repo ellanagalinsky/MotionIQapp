@@ -31,31 +31,15 @@ struct ExerciseDetailView: View {
                     }
                 }
 
-                // Video
+                // Video. Shown only when the catalog row has an approved clip;
+                // rows without one show nothing here rather than a placeholder
+                // (App Review guideline 2.1 rejects visible "coming soon" blocks).
                 if let url = URL(string: exercise.videoURL), !exercise.videoURL.isEmpty {
                     LoopingVideoView(url: url)
                         .frame(height: 220)
                         .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.large, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: DesignSystem.Radius.large, style: .continuous)
-                                .stroke(DesignSystem.Colors.border, lineWidth: 0.5)
-                        )
-                } else {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.large)
-                        .fill(DesignSystem.Colors.card)
-                        .frame(height: 200)
-                        .overlay {
-                            VStack(spacing: DesignSystem.Spacing.xs) {
-                                Image(systemName: "play.circle")
-                                    .font(.system(size: 48))
-                                    .foregroundStyle(DesignSystem.Colors.textTertiary)
-                                Text("Video Coming Soon")
-                                    .font(DesignSystem.Typography.caption)
-                                    .foregroundStyle(DesignSystem.Colors.textTertiary)
-                            }
-                        }
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DesignSystem.Radius.large)
                                 .stroke(DesignSystem.Colors.border, lineWidth: 0.5)
                         )
                 }

@@ -22,9 +22,23 @@ Legend: **[Reject]** App Review or App Store Connect will refuse it ·
       flips between pounds and kilograms, remembered on the device, and
       every load on the workout screens converts. Loads stay in pounds in
       the database.)
-- [ ] **"Video Coming Soon" on 1,152 of 1,153 exercises [Reject]** – only one
-      exercise has an approved clip. Hide the media block when there is no
-      video (or show the anatomy image) rather than shipping placeholder text.
+- [x] **"Video Coming Soon" on 1,152 of 1,153 exercises** – done 2026-11-03.
+      Videos are deferred by decision (the AI clips were not accurate; see
+      `tools/exercise-videos/` for the pipeline and the filming plan). The
+      exercise screen now shows the media block only when the row has an
+      approved clip and nothing otherwise, so no placeholder ships. The one
+      approved clip (Abdominal Bracing, `REHAB_LUMBAR_SPINE_002`) still plays;
+      set its `video_status` away from `approved` to hide it too.
+- [ ] **Exercise detail is unreachable; Saved Exercises can never fill [Reject
+      risk]** – found 2026-11-03. `ExerciseDetailView` (instructions, muscles,
+      the stop-rule notice) opens only from Profile → Saved Exercises, and
+      nothing a user can reach offers the bookmark: `ExerciseRowView` is not
+      used by any screen and `GeneratedWorkoutView` is never presented
+      (`showQuickWorkout` is never set). So the "Saved Exercises" section
+      stays at "No saved exercises yet" forever, and the health stop rule is
+      never shown. Fix: make each exercise card on the workout screen open
+      the detail (NavigationLink + `navigationDestination(for: Exercise.self)`
+      on that stack) and put the bookmark there, or remove the section.
 - [ ] **Privacy policy [Reject]** – none exists. Required as a URL in App Store
       Connect and reachable in-app, because the app collects email, name and
       health data (injuries, pain scores). The policy must say so. (AI is
