@@ -29,16 +29,16 @@ Legend: **[Reject]** App Review or App Store Connect will refuse it ·
       approved clip and nothing otherwise, so no placeholder ships. The one
       approved clip (Abdominal Bracing, `REHAB_LUMBAR_SPINE_002`) still plays;
       set its `video_status` away from `approved` to hide it too.
-- [ ] **Exercise detail is unreachable; Saved Exercises can never fill [Reject
-      risk]** – found 2026-11-03. `ExerciseDetailView` (instructions, muscles,
-      the stop-rule notice) opens only from Profile → Saved Exercises, and
-      nothing a user can reach offers the bookmark: `ExerciseRowView` is not
-      used by any screen and `GeneratedWorkoutView` is never presented
-      (`showQuickWorkout` is never set). So the "Saved Exercises" section
-      stays at "No saved exercises yet" forever, and the health stop rule is
-      never shown. Fix: make each exercise card on the workout screen open
-      the detail (NavigationLink + `navigationDestination(for: Exercise.self)`
-      on that stack) and put the bookmark there, or remove the section.
+- [x] **Exercise detail reachable from every workout** – fixed 2026-11-06.
+      Each exercise card on the workout screen (name, prescription, badge,
+      chevron) opens `ExerciseDetailView`, which carries the bookmark, so
+      Saved Exercises can fill and the stop-rule notice is seen. Home now
+      pushes today's workout by value (`navigationDestination(for:
+      Workout.self)`), because value links inside a Bool-presented screen
+      never fire; the Exercise destination is declared on each tab root.
+      Also: one badge per card (REHAB for therapeutic rows, else the
+      movement pattern) and one therapeutic badge on the detail header.
+      Verified in the simulator from both the Home and Programs routes.
 - [ ] **Privacy policy [Reject]** – none exists. Required as a URL in App Store
       Connect and reachable in-app, because the app collects email, name and
       health data (injuries, pain scores). The policy must say so. (AI is

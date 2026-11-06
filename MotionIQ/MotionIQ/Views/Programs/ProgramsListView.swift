@@ -35,6 +35,11 @@ struct ProgramsListView: View {
         .navigationDestination(for: Program.self) { program in
             ProgramDetailView(program: program)
         }
+        // Program → workout → exercise card → exercise detail. Declared at
+        // the stack root (see HomeView for why).
+        .navigationDestination(for: Exercise.self) { exercise in
+            ExerciseDetailView(exercise: exercise)
+        }
         .sheet(isPresented: $viewModel.showingBuilder) {
             ProgramBuilderView(
                 initialGoal: viewModel.prefilledGoal,

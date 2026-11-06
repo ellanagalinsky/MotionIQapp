@@ -10,16 +10,30 @@ struct ExerciseDetailView: View {
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.large) {
                 // Header
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.small) {
+                    // One therapeutic badge (Rehab outranks Prehab). The
+                    // category and tags repeat the same word for these rows
+                    // ("Prehab · Rehab · Prehab · prehab"), so they are
+                    // dropped when they would only echo it.
+                    let therapeutic: String? = exercise.isRehab ? "Rehab" : (exercise.isPrehab ? "Prehab" : nil)
+                    let echoes: (String) -> Bool = { ["rehab", "prehab"].contains($0.lowercased()) }
+                    let tags = exercise.movementTags.filter { !echoes($0) }
+
                     HStack(spacing: DesignSystem.Spacing.xs) {
-                        ExerciseBadge(text: exercise.category, color: DesignSystem.Colors.accent)
+                        if !exercise.category.isEmpty, !echoes(exercise.category) {
+                            ExerciseBadge(text: exercise.category, color: DesignSystem.Colors.accent)
+                        }
                         ExerciseBadge(text: exercise.difficulty, color: DesignSystem.Colors.accent)
-                        if exercise.isRehab { ExerciseBadge(text: "Rehab", color: DesignSystem.Colors.warning) }
-                        if exercise.isPrehab { ExerciseBadge(text: "Prehab", color: DesignSystem.Colors.accent) }
+                        if let therapeutic {
+                            ExerciseBadge(
+                                text: therapeutic,
+                                color: exercise.isRehab ? DesignSystem.Colors.warning : DesignSystem.Colors.accent
+                            )
+                        }
                     }
 
-                    if !exercise.movementTags.isEmpty {
+                    if !tags.isEmpty {
                         FlowLayout(spacing: DesignSystem.Spacing.xxs) {
-                            ForEach(exercise.movementTags, id: \.self) { tag in
+                            ForEach(tags, id: \.self) { tag in
                                 Text(tag)
                                     .font(DesignSystem.Typography.caption)
                                     .padding(.horizontal, MIQSpacing.sm)

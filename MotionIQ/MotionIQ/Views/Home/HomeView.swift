@@ -3,7 +3,6 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppState.self) private var appState
     @State private var viewModel = HomeViewModel()
-    @State private var navigateToWorkout: Workout?
     @State private var showQuickWorkout = false
     @State private var appeared = false
     @State private var showProgramBuilder = false
@@ -116,10 +115,15 @@ struct HomeView: View {
         .onChange(of: appState.programs) {
             viewModel.loadData(for: appState.currentUser, programs: appState.programs)
         }
-        .navigationDestination(
-            isPresented: Binding(get: { navigateToWorkout != nil }, set: { if !$0 { navigateToWorkout = nil } })
-        ) {
-            if let w = navigateToWorkout { WorkoutDetailWithNotesView(workout: w) }
+        // Today's workout is pushed by value, not with a Bool destination:
+        // value-based links inside a Bool-presented screen never fire, and
+        // the exercise cards on the workout screen are value links. Both
+        // destinations live here at the stack root.
+        .navigationDestination(for: Workout.self) { workout in
+            WorkoutDetailWithNotesView(workout: workout)
+        }
+        .navigationDestination(for: Exercise.self) { exercise in
+            ExerciseDetailView(exercise: exercise)
         }
         .navigationDestination(isPresented: $showQuickWorkout) { GeneratedWorkoutView() }
         .sheet(isPresented: $showProgramBuilder) {
@@ -203,11 +207,10 @@ struct HomeView: View {
             }
             .padding(.bottom, 20)
 
-            // CTA
-            Button {
-                appState.activeTrainingGoal = program.goal.trainingGoal
-                navigateToWorkout = workout
-            } label: {
+            // CTA. A value link so the workout screen's own value links
+            // (exercise cards) work on top of it; the workout screen sets
+            // the active training goal when it appears.
+            NavigationLink(value: workout) {
                 HStack(spacing: 8) {
                     Image(systemName: "play.fill")
                         .font(.system(size: 12, weight: .bold))

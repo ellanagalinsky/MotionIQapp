@@ -55,6 +55,13 @@ struct WorkoutDetailWithNotesView: View {
         #if os(iOS)
         .toolbarBackground(.hidden, for: .navigationBar)
         #endif
+        .onAppear {
+            // The session's goal drives rep ranges in anything generated
+            // from here; set it from the workout's program on every route.
+            if let program = appState.programs.first(where: { $0.id == workout.programId }) {
+                appState.activeTrainingGoal = program.goal.trainingGoal
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -81,6 +88,10 @@ struct WorkoutDetailWithNotesView: View {
                 }
             )
         }
+        // The exercise cards push an Exercise value; the matching
+        // navigationDestination is declared at the root of each stack that
+        // can show this screen (HomeView, ProgramsListView). Declaring it
+        // here does not work: SwiftUI logs it as a duplicate and drops it.
     }
 
     // MARK: - Header
@@ -198,64 +209,53 @@ struct WorkoutDetailWithNotesView: View {
 
     private func exerciseCard(exercise: WorkoutExercise, index: Int) -> some View {
         VStack(alignment: .leading, spacing: MIQSpacing.md) {
-            // Exercise info
-            HStack(alignment: .top, spacing: MIQSpacing.md) {
-                Text("\(index)")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(DesignSystem.Colors.textTertiary)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(DesignSystem.Colors.surface))
+            // Exercise info. Tapping it opens the exercise detail (muscles,
+            // equipment, contraindications, the stop rule and the bookmark);
+            // the pain and note controls below stay separate taps.
+            NavigationLink(value: exercise.exercise) {
+                HStack(alignment: .top, spacing: MIQSpacing.md) {
+                    Text("\(index)")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(DesignSystem.Colors.surface))
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: MIQSpacing.xs) {
-                        Text(exercise.exercise.name.uppercased())
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(DesignSystem.Colors.textPrimary)
-                            .tracking(0.3)
-
-                        // Progression trend (↑ → ↓) sourced from the
-                        // user's strength profile across all programs.
-                        trendIndicator(for: exercise.exercise)
-                    }
-
-                    HStack(spacing: MIQSpacing.md) {
-                        Text("\(exercise.sets) SETS")
-                        Text("\u{00D7}")
-                        Text(exercise.reps)
-                        if let rpe = exercise.targetRPE {
-                            Text("\u{00B7}")
-                            Text("RPE \(rpe)")
-                                .foregroundStyle(rpeColor(rpe))
-                        }
-                        Text("\u{00B7}")
-                        Text("\(exercise.restSeconds)s REST")
-                    }
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(DesignSystem.Colors.textTertiary)
-                    .tracking(0.5)
-
-                    if let tempo = exercise.tempo {
+                    VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: MIQSpacing.xs) {
-                            Image(systemName: "metronome")
-                                .font(.system(size: 8, weight: .medium))
-                            Text(tempo.uppercased())
-                                .font(.system(size: 9, weight: .semibold))
+                            Text(exercise.exercise.name.uppercased())
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(DesignSystem.Colors.textPrimary)
                                 .tracking(0.3)
+                                .multilineTextAlignment(.leading)
+
+                            // Progression trend (↑ → ↓) sourced from the
+                            // user's strength profile across all programs.
+                            trendIndicator(for: exercise.exercise)
                         }
-                        .foregroundStyle(DesignSystem.Colors.textTertiary.opacity(0.8))
-                    }
 
-                    // Movement tags
-                    HStack(spacing: MIQSpacing.xs) {
-                        Text(exercise.exercise.movementPattern.uppercased())
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(DesignSystem.Colors.accent)
+                        // One Text, not an HStack of them: a stack hands each
+                        // piece a sliver of the width and "SETS" wraps letter
+                        // by letter next to the chevron.
+                        prescriptionLine(for: exercise)
+                            .font(.system(size: 10, weight: .bold))
                             .tracking(0.5)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(DesignSystem.Colors.accentMuted)
-                            .clipShape(Capsule())
+                            .multilineTextAlignment(.leading)
 
+                        if let tempo = exercise.tempo {
+                            HStack(spacing: MIQSpacing.xs) {
+                                Image(systemName: "metronome")
+                                    .font(.system(size: 8, weight: .medium))
+                                Text(tempo.uppercased())
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .tracking(0.3)
+                            }
+                            .foregroundStyle(DesignSystem.Colors.textTertiary.opacity(0.8))
+                        }
+
+                        // One badge per exercise: REHAB for therapeutic rows
+                        // (that is what matters there; their pattern is
+                        // usually "rehab" too, which read as a duplicate),
+                        // otherwise the movement pattern.
                         if exercise.exercise.isRehab {
                             Text("REHAB")
                                 .font(.system(size: 9, weight: .bold))
@@ -265,12 +265,29 @@ struct WorkoutDetailWithNotesView: View {
                                 .padding(.vertical, 2)
                                 .background(DesignSystem.Colors.warning.opacity(0.12))
                                 .clipShape(Capsule())
+                        } else if !exercise.exercise.movementPattern.isEmpty {
+                            Text(exercise.exercise.movementPattern.replacingOccurrences(of: "_", with: " ").uppercased())
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(DesignSystem.Colors.accent)
+                                .tracking(0.5)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(DesignSystem.Colors.accentMuted)
+                                .clipShape(Capsule())
                         }
                     }
-                }
 
-                Spacer()
+                    Spacer(minLength: MIQSpacing.xs)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                        .padding(.top, 4)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the exercise details")
 
             // Recommended load lives on its own line — inside the meta row it
             // forced every token to wrap character-by-character.
@@ -351,6 +368,21 @@ struct WorkoutDetailWithNotesView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    /// "3 SETS × 8-10 · RPE 7 · 90s REST" as one wrapping Text, with the
+    /// RPE in its effort colour.
+    private func prescriptionLine(for exercise: WorkoutExercise) -> Text {
+        let tertiary = DesignSystem.Colors.textTertiary
+        var line = Text("\(exercise.sets) SETS \u{00D7} \(exercise.reps)")
+            .foregroundStyle(tertiary)
+        if let rpe = exercise.targetRPE {
+            line = line
+                + Text(" \u{00B7} ").foregroundStyle(tertiary)
+                + Text("RPE \(rpe)").foregroundStyle(rpeColor(rpe))
+        }
+        line = line + Text(" \u{00B7} \(exercise.restSeconds)s REST").foregroundStyle(tertiary)
+        return line
     }
 
     // RPE 1–4 easy (green), 5–7 moderate (yellow), 8–10 hard (red)
