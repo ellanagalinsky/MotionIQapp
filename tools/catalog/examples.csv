@@ -1,0 +1,4 @@
+exercise_id,name,primary_muscle,secondary_muscles,movement_pattern,equipment,exercise_type,strength_tier,split_focus,default_sets,default_reps_or_duration,unilateral,body_region,rehab_phase,clinical_notes,cervical_load,lumbar_load,axial_compression,shoulder_load,impact_load,stability_demand,balance_complexity
+,Landmine Split Squat,quadriceps,"glutes, hamstrings",lunge,landmine,strength,2,,,,true,,,,1,4,4,3,2,5,5
+,Side-Lying Hip Abduction Hold,gluteus_medius,tensor_fasciae_latae,isometric_stability,bodyweight,rehab,,,3,30 sec hold,true,hip,subacute,Isometric gluteus medius work for lateral hip pain. Keep the pelvis stacked and stop below 3/10 pain.,0,1,0,0,0,3,2
+,Thoracic Extension over Foam Roller,thoracic_extensors,erector_spinae,mobility,foam_roller,mobility,,,2,10 slow reps,false,,,,1,2,1,1,0,1,1
