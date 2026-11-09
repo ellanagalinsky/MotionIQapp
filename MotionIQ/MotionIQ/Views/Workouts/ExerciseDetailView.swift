@@ -113,7 +113,7 @@ struct ExerciseDetailView: View {
 
                             FlowLayout(spacing: DesignSystem.Spacing.xxs) {
                                 ForEach(exercise.equipment, id: \.self) { item in
-                                    Label(item, systemImage: "dumbbell")
+                                    Label(Exercise.displayEquipment(item), systemImage: "dumbbell")
                                         .font(DesignSystem.Typography.caption)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)

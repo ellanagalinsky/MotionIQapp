@@ -260,6 +260,15 @@ struct Exercise: Codable, Identifiable, Equatable, Hashable {
         isRehab || isPrehab || pattern == .rehab || pattern == .mobility
     }
 
+    /// "cable_machine" → "Cable Machine" for labels. The catalog stores
+    /// equipment as lowercase snake_case tokens.
+    static func displayEquipment(_ token: String) -> String {
+        token.replacingOccurrences(of: "_", with: " ")
+            .split(separator: " ")
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+    }
+
     // MARK: - Biomechanical Load Derivation
 
     /// 0-10 biomechanical scores derived from movement pattern, equipment,

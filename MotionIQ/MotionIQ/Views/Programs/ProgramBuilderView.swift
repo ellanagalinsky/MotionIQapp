@@ -114,6 +114,7 @@ struct ProgramBuilderView: View {
         viewModel.rehabCatalog = appState.rehabCatalog
         viewModel.progressionCatalog = appState.progressionCatalog
         viewModel.injuryCatalog = appState.injuryCatalog
+        viewModel.rehabProtocols = appState.rehabProtocols
         viewModel.currentUser = appState.currentUser
     }
 

@@ -222,9 +222,21 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable, Hashable {
         "ankles": .calves,
     ]
     
+    /// Order matters: the first match wins, so specific names come before
+    /// the short tokens they contain. "peroneus longus", "extensor carpi
+    /// radialis longus" and "abductor pollicis longus" used to land on
+    /// `.neck` through the bare "longus" token (meant for longus colli),
+    /// which made a neck injury exclude ankle and elbow rehab rows.
     private static let substringMap: [(String, MuscleGroup)] = [
+        // Lower leg and foot before anything that could catch "longus"
+        ("peroneus", .tibialis), ("peroneal", .tibialis), ("tibialis", .tibialis),
+        ("flexor digitorum brevis", .calves), ("intrinsic foot", .calves),
+        // Forearm and hand before the cuff tokens ("pronator teres" is not a cuff muscle)
+        ("pronator", .forearms), ("supinator", .forearms), ("carpi", .forearms),
+        ("pollicis", .forearms), ("digitorum", .forearms), ("brachioradialis", .forearms),
+        ("forearm", .forearms), ("wrist", .forearms), ("grip", .forearms),
         ("pectoral", .chest),
-        ("deltoid", .shoulders),
+        ("posterior shoulder", .shoulders), ("deltoid", .shoulders),
         ("trapez", .traps),
         ("quadricep", .quadriceps),
         ("hamstring", .hamstrings),
@@ -236,21 +248,17 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable, Hashable {
         ("cervical", .neck),
         ("lumbar", .lowerBack),
         ("spinal", .lowerBack),
-        // Catalog secondary_muscles vocabulary (2026-09-25) — order matters,
-        // first match wins.
         ("erector", .lowerBack), ("multifidus", .lowerBack), ("quadratus lumborum", .lowerBack),
         ("abdominis", .core), ("pelvic floor", .core), ("diaphragm", .core), ("intercostal", .core),
-        ("neck flexor", .neck), ("longus", .neck), ("scalene", .neck),
+        ("neck flexor", .neck), ("longus colli", .neck), ("longus capitis", .neck), ("scalene", .neck),
         ("sternocleido", .neck), ("suboccipital", .neck), ("levator", .traps),
         ("rhomboid", .rhomboids), ("serratus", .shoulders),
         ("rotator", .rotatorCuff), ("teres", .rotatorCuff), ("supraspinatus", .rotatorCuff),
         ("infraspinatus", .rotatorCuff), ("subscapularis", .rotatorCuff), ("posterior capsule", .rotatorCuff),
         ("latissimus", .lats),
-        ("brachioradialis", .forearms), ("forearm", .forearms), ("wrist", .forearms),
         ("anconeus", .triceps), ("brachialis", .biceps),
-        ("tibialis", .tibialis), ("peroneal", .tibialis), ("peroneus", .tibialis),
         ("soleus", .calves), ("gastroc", .calves), ("calf", .calves),
-        ("foot", .calves), ("plantar", .calves), ("ankle", .calves),
+        ("lower leg", .calves), ("foot", .calves), ("plantar", .calves), ("ankle", .calves),
         ("tensor fasciae", .abductors), ("abductor", .abductors),
         ("adductor", .adductors), ("gracilis", .adductors),
         ("vastus", .quadriceps), ("rectus femoris", .hipFlexors),

@@ -303,10 +303,14 @@ struct ExerciseFilterService {
     /// True if the exercise mechanically over-loads a joint the user has
     /// injured, using `ExerciseAnatomyService` joint loads against
     /// severity-scaled compression and shear caps:
-    ///   mild → block at compression ≥ 8 / shear ≥ 7
-    ///   moderate → ≥ 6 / ≥ 5
-    ///   severe → ≥ 4 / ≥ 3
-    /// Rehab, prehab and mobility exercises are exempt.
+    ///   mild → block at compression ≥ 9 / shear ≥ 8 (only the heaviest
+    ///          loading of that joint: a conventional deadlift for a sore back)
+    ///   moderate → ≥ 7 / ≥ 6 (loaded squats for a knee, hinges and barbell
+    ///          squats for a back; lunges and step-ups stay)
+    ///   severe → ≥ 5 / ≥ 4 (anything that loads the joint in a meaningful way)
+    /// Rehab, prehab and mobility exercises are exempt. The joint→body part
+    /// mapping means a knee injury is judged on knee loads, not on the
+    /// spinal compression of the same lift.
     static func jointBlocked(_ exercise: Exercise, injuries: [Injury]) -> Bool {
         if exercise.isTherapeutic { return false }
         guard !injuries.isEmpty else { return false }
@@ -318,9 +322,9 @@ struct ExerciseFilterService {
                 let compressionCap: Int
                 let shearCap: Int
                 switch injury.severity {
-                case .mild:     compressionCap = 8; shearCap = 7
-                case .moderate: compressionCap = 6; shearCap = 5
-                case .severe:   compressionCap = 4; shearCap = 3
+                case .mild:     compressionCap = 9; shearCap = 8
+                case .moderate: compressionCap = 7; shearCap = 6
+                case .severe:   compressionCap = 5; shearCap = 4
                 }
                 if jointLoad.compressionScore >= compressionCap { return true }
                 if jointLoad.shearScore >= shearCap { return true }

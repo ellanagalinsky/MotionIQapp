@@ -12,6 +12,8 @@ enum ProgressiveOverloadService {
         let weight: Double
         let change: Change
         let note: String
+        /// True when a working set fell below the rep range this session.
+        var fellShort: Bool = false
     }
 
     // MARK: - Parsing
@@ -69,13 +71,17 @@ enum ProgressiveOverloadService {
 
     /// Next-session load after a logged session.
     /// - All sets at/above the top of the range → +2.5% upper / +5% lower (≥ one step).
-    /// - Any set below the bottom of the range → −5% (≥ one step).
+    /// - Any set below the bottom of the range → hold the first time (a
+    ///   single bad session is noise: sleep, stress, a long day), −5% the
+    ///   second session in a row (≥ one step). `priorShortSessions` is the
+    ///   streak before this session.
     /// - Otherwise hold and keep pushing reps.
     /// Rehab/therapeutic exercises never auto-increase (reps/holds only).
     static func nextLoad(
         exercise: Exercise,
         prescribedReps: String,
-        completedSets: [(weight: Double, reps: Int)]
+        completedSets: [(weight: Double, reps: Int)],
+        priorShortSessions: Int = 0
     ) -> Decision? {
         let working = completedSets.filter { $0.weight > 0 }
         guard let top = working.map(\.weight).max(), !working.isEmpty else { return nil }
@@ -100,9 +106,15 @@ enum ProgressiveOverloadService {
                             note: "Up from \(fmt(current)) lb — every set hit \(range.upperBound)+ reps. Aim for \(range.lowerBound) reps at \(fmt(next)) lb")
         }
         if minReps < range.lowerBound {
+            if priorShortSessions < 1 {
+                return Decision(weight: current, change: .hold,
+                                note: "Hold \(fmt(current)) lb — a set fell below \(range.lowerBound) reps. One more short session and the load comes down",
+                                fellShort: true)
+            }
             let next = max(step, min(current - step, rounded(current * (1 - pct), step: step)))
             return Decision(weight: next, change: .decrease,
-                            note: "Down from \(fmt(current)) lb — a set fell below \(range.lowerBound) reps. Rebuild to \(range.upperBound) reps")
+                            note: "Down from \(fmt(current)) lb — sets fell below \(range.lowerBound) reps two sessions running. Rebuild to \(range.upperBound) reps",
+                            fellShort: true)
         }
         return Decision(weight: current, change: .hold,
                         note: "Hold \(fmt(current)) lb — add reps until every set reaches \(range.upperBound)")

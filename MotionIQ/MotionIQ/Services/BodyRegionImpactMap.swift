@@ -165,15 +165,23 @@ enum BodyRegionImpactMap {
                                          balanceComplexity: 10)
             }
         case "lower_back":
-            return BiomechanicalCaps(
-                cervicalLoad:      10,
-                lumbarLoad:        Int(Double(severity == .severe ? 3 : 5) * severityMultiplier),
-                axialCompression:  Int(Double(severity == .severe ? 4 : 6) * severityMultiplier),
-                stabilityDemand:   Int(Double(6) * severityMultiplier),
-                impactLoad:        Int(Double(5) * severityMultiplier),
-                shoulderLoad:      10,
-                balanceComplexity: 10
-            )
+            // A mild back keeps training: the hinge token and the lumbar joint
+            // cap already take the deadlift away, so these caps only remove
+            // the heaviest spinal loading (lumbar 9+, axial 10) and jumping
+            // (impact 8+); running (impact 7) stays. Moderate loses loaded
+            // squats, bent rows and running; severe keeps only light,
+            // supported work.
+            switch severity {
+            case .mild:
+                return BiomechanicalCaps(cervicalLoad: 10, lumbarLoad: 8, axialCompression: 9,
+                                         stabilityDemand: 10, impactLoad: 7, shoulderLoad: 10, balanceComplexity: 10)
+            case .moderate:
+                return BiomechanicalCaps(cervicalLoad: 10, lumbarLoad: 5, axialCompression: 6,
+                                         stabilityDemand: 7, impactLoad: 5, shoulderLoad: 10, balanceComplexity: 10)
+            case .severe:
+                return BiomechanicalCaps(cervicalLoad: 10, lumbarLoad: 3, axialCompression: 4,
+                                         stabilityDemand: 5, impactLoad: 3, shoulderLoad: 10, balanceComplexity: 10)
+            }
         case "shoulder":
             return BiomechanicalCaps(
                 cervicalLoad:      10,
@@ -184,15 +192,28 @@ enum BodyRegionImpactMap {
                 shoulderLoad:      Int(Double(severity == .severe ? 3 : 5) * severityMultiplier),
                 balanceComplexity: Int(Double(7) * severityMultiplier)
             )
-        case "knee":
+        case "knee", "ankle", "hip":
+            // What a knee, ankle or hip injury cannot take is impact and
+            // single-leg balance under load. Axial compression and
+            // stability demand are whole-body scores (a deadlift scores 8
+            // on axial compression through the spine, a standing curl 6 on
+            // stability), so capping them here blocked every hinge and most
+            // standing upper-body work for a sore knee. The joint-specific
+            // compression and shear caps in `ExerciseFilterService.
+            // jointBlocked` handle squats and lunges for these joints.
+            let impact: Int = switch severity {
+            case .severe: 2
+            case .moderate: 4
+            case .mild: 8
+            }
+            let balance: Int = switch severity {
+            case .severe: 4
+            case .moderate: 6
+            case .mild: 10
+            }
             return BiomechanicalCaps(
-                cervicalLoad:      10, // upper body: unrestricted
-                lumbarLoad:        10, // upper body: unrestricted
-                axialCompression:  Int(Double(6) * severityMultiplier),
-                stabilityDemand:   Int(Double(6) * severityMultiplier),
-                impactLoad:        Int(Double(severity == .severe ? 2 : 4) * severityMultiplier),
-                shoulderLoad:      10, // upper body: unrestricted
-                balanceComplexity: Int(Double(6) * severityMultiplier)
+                cervicalLoad: 10, lumbarLoad: 10, axialCompression: 10, stabilityDemand: 10,
+                impactLoad: impact, shoulderLoad: 10, balanceComplexity: balance
             )
         default:
             return BiomechanicalCaps.unrestricted

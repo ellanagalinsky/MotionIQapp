@@ -60,10 +60,13 @@ final class UserStrengthProfileService {
     /// True if this exercise should carry a numeric weight prescription.
     /// Bodyweight and band-only exercises return false.
     func exerciseAcceptsWeight(_ exercise: Exercise) -> Bool {
-        let lower = Set(exercise.equipment.map { $0.lowercased() })
-        if lower == ["bodyweight"] || lower.isEmpty { return false }
-        if lower == ["resistance_bands"] || lower == ["resistance bands"] { return false }
-        return true
+        let items = exercise.equipment.map { $0.lowercased().replacingOccurrences(of: "_", with: " ") }
+        guard !items.isEmpty else { return false }
+        // Bodyweight, bands, bars you hang from, boxes, balls and cardio
+        // machines carry no plate load to log
+        let unloaded = ["bodyweight", "band", "towel", "cardio", "foam", "rings", "parallette", "box",
+                        "bench", "rack", "pull up bar", "pull-up bar", "trx", "suspension", "bosu", "stability ball"]
+        return items.contains { item in !unloaded.contains { item.contains($0) } }
     }
 
     // MARK: Bootstrap from Supabase
@@ -137,6 +140,21 @@ final class UserStrengthProfileService {
             }
         }
         records[set.exerciseId] = existing
+    }
+
+    // MARK: Session outcome
+
+    /// How many sessions in a row this lift has fallen short of its rep range.
+    func shortSessionStreak(for exerciseID: UUID) -> Int {
+        records[exerciseID]?.shortSessionStreak ?? 0
+    }
+
+    /// Records whether the session hit its rep range; the streak feeds the
+    /// two-strike rule in `ProgressiveOverloadService`.
+    func recordSessionOutcome(exerciseID: UUID, fellShort: Bool) {
+        var record = records[exerciseID] ?? ExerciseStrengthRecord(exerciseId: exerciseID)
+        record.shortSessionStreak = fellShort ? (record.shortSessionStreak ?? 0) + 1 : 0
+        records[exerciseID] = record
     }
 
     // MARK: Trend

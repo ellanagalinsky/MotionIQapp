@@ -159,9 +159,12 @@ Legend: **[Reject]** App Review or App Store Connect will refuse it ·
       font sizes ignore Dynamic Type. Not a rejection reason, but cheap to fix.
 - [ ] **Crash and error reporting** – none. At 100 users you won't hear
       about crashes otherwise (Firebase Crashlytics or Sentry, free tiers).
-- [ ] **Tests** – the test targets are Xcode templates. A handful of tests
-      around program building and injury filtering would catch the
-      duplicate-id class of crash.
+- [x] **Tests** – done 2026-11-09. `MotionIQTests/ProgramPlannerTests.swift`
+      builds every goal × day count × experience × injury scenario from a
+      fixture catalog and checks session sizes, lengths, repeats and that
+      nothing the safety engine blocks reaches an injured person, plus unit
+      tests for load progression, muscle mapping and protocol doses. 13
+      tests, all passing; the command is in `PROGRAM_ALGORITHM_REVIEW.md`.
 - [ ] **Logging** – 71 `print` calls including a connectivity probe on every
       launch; fine for now, move to `Logger` before you rely on logs.
 

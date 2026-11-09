@@ -17,6 +17,8 @@ enum DBTables {
     /// Rehab progression ladder — pairs base exercise → harder/easier variant
     /// with the type of progression (load / stability / rom / complexity / tempo).
     static let progressions = "progressions"
+    /// Diagnosis × phase exercise lists with doses (216 rows).
+    static let rehabProtocols = "rehab_protocols"
 
     /// Prehab and rehab rows live in `exercises` (`is_prehab` / `is_rehab`);
     /// there are no separate tables. `fetchPrehabExercises` and

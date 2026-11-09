@@ -44,7 +44,7 @@ struct SavedExercisesSection: View {
                                         Text(exercise.primaryMuscles.prefix(2).joined(separator: ", "))
                                         if !exercise.equipment.isEmpty {
                                             Text("·")
-                                            Text(exercise.equipment.first ?? "")
+                                            Text(exercise.equipment.first.map(Exercise.displayEquipment) ?? "")
                                         }
                                     }
                                     .font(DesignSystem.Typography.caption)

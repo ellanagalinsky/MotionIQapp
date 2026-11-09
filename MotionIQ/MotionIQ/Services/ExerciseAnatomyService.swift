@@ -18,19 +18,25 @@ enum ExerciseAnatomyService {
     static func profile(for exercise: Exercise) -> AnatomicalProfile {
         let name = exercise.name.lowercased()
 
-        // Name-level overrides for high-stakes variants
-        if name.contains("overhead") || name.contains("ohp") || name.contains("military")
-            || name.contains("push press") || name.contains("push jerk") || name.contains("snatch") {
-            return overheadPress
-        }
+        // Name-level overrides for high-stakes variants. Lower-body lifts
+        // are matched first: an overhead squat or a snatch-grip deadlift
+        // loads the knees and hips like the squat or hinge it is, not like
+        // a press, so a knee injury must see the squat profile.
         if name.contains("deadlift") || name.contains("rdl") || name.contains("romanian") {
             return deadlift
         }
-        if name.contains("back squat") || name.contains("front squat")
+        if name.contains("back squat") || name.contains("front squat") || name.contains("overhead squat")
             || name.contains("barbell squat") || name.contains("low bar") || name.contains("high bar")
-            || name.contains("goblet squat") || name.contains("hack squat")
-            || (name.contains("squat") && (exercise.equipment.contains("Barbell") || exercise.equipment.contains("Dumbbell"))) {
+            || name.contains("goblet squat") || name.contains("hack squat") || name.contains("zercher")
+            || (name.contains("squat") && exercise.equipment.contains { item in
+                let e = item.lowercased()
+                return e.contains("barbell") || e.contains("dumbbell") || e.contains("kettlebell")
+            }) {
             return barbellSquat
+        }
+        if name.contains("overhead") || name.contains("ohp") || name.contains("military")
+            || name.contains("push press") || name.contains("push jerk") || name.contains("snatch") {
+            return overheadPress
         }
         if name.contains("bench press") || name.contains("chest press") {
             return benchPress

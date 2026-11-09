@@ -32,6 +32,12 @@ struct ExerciseStrengthRecord: Codable, Equatable, Hashable {
     /// Timestamp of the most recent log entry.
     var lastPerformedAt: Date?
 
+    /// Sessions in a row where a working set fell below the prescribed rep
+    /// range. Double progression drops the load on the second miss, not the
+    /// first (one bad day is noise). Optional so records saved before the
+    /// field existed still decode.
+    var shortSessionStreak: Int?
+
     /// Estimated 1RM via Epley: weight × (1 + reps/30).
     /// Returns nil if no usable data yet.
     var estimated1RM: Double? {

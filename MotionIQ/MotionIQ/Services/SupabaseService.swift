@@ -103,6 +103,18 @@ enum SupabaseService {
         return rows
     }
 
+    /// Fetches the clinical rehab protocols: for each diagnosis and phase,
+    /// the exercises a PT would prescribe and their doses. Every name in the
+    /// table matches a catalog exercise name.
+    static func fetchRehabProtocols() async throws -> [SupabaseRehabProtocol] {
+        let rows: [SupabaseRehabProtocol] = try await get(
+            table: DBTables.rehabProtocols,
+            query: "select=protocol_id,catalog_id,rehab_phase,exercise_names,set_rep_prescription,weeks_typical&order=protocol_id.asc"
+        )
+        print("[Supabase] Fetched \(rows.count) rehab protocol rows")
+        return rows
+    }
+
     /// Fetches clinical contraindication rules from the `clinical_contraindications` table.
     /// Each row maps a body region to a single contraindicated muscle group.
     /// Returns empty if the table doesn't exist yet.
@@ -1389,6 +1401,54 @@ struct SupabaseContraindication: Decodable {
 //    "load_tolerance":2,"stability_tolerance":2,
 //    "clinical_notes":"Flexion-biased loading restricted..."}
 // ═══════════════════════════════════════════════════════════════════════════
+/// One row of `rehab_protocols`: what a PT prescribes for a diagnosis in a
+/// given phase. `exerciseNames[i]` is dosed by `setRepPrescription[i]`
+/// ("3×10 RPE 2", "5×10 s RPE 3", "30 s each RPE 1").
+struct SupabaseRehabProtocol: Decodable {
+    let protocolId: String
+    let catalogId: String
+    let rehabPhase: String
+    let exerciseNames: [String]
+    let setRepPrescription: [String]?
+    let weeksTypical: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case protocolId = "protocol_id"
+        case catalogId = "catalog_id"
+        case rehabPhase = "rehab_phase"
+        case exerciseNames = "exercise_names"
+        case setRepPrescription = "set_rep_prescription"
+        case weeksTypical = "weeks_typical"
+    }
+
+    /// Sets and reps for the i-th exercise, parsed from the protocol's own
+    /// wording. "3×10 RPE 2" → 3 × "10"; "5×10 s RPE 3" → 5 × "10 sec";
+    /// "30 s each RPE 1" → 1 × "30 sec each". Nil when nothing is written.
+    func prescription(at index: Int) -> (sets: Int, reps: String, rpe: Int?)? {
+        guard let raw = setRepPrescription?[safe: index]?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else {
+            return nil
+        }
+        var text = raw
+        var rpe: Int?
+        if let range = text.range(of: #"\s*RPE\s*(\d+)\s*$"#, options: [.regularExpression, .caseInsensitive]) {
+            let digits = text[range].filter(\.isNumber)
+            rpe = Int(digits)
+            text.removeSubrange(range)
+        }
+        let parts = text.split(separator: "×", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        if parts.count == 2, let sets = Int(parts[0]), sets > 0 {
+            return (sets, WorkoutGenerator.normalizeReps(parts[1]), rpe)
+        }
+        return (1, WorkoutGenerator.normalizeReps(text), rpe)
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
+}
+
 struct SupabaseInjury: Decodable {
 
     // DB column: injury_id  — PK, format "INJ001".."INJ255"

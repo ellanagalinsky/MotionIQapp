@@ -241,7 +241,15 @@ struct WorkoutGenerator {
         }
         let config = programConfig(for: goal, experienceLevel: experienceLevel)
         switch role {
-        case .primary, .secondary:
+        case .primary:
+            return (config.compoundSets, config.compoundReps)
+        case .secondary:
+            // The second compound in a family builds the muscle behind the
+            // main lift rather than peaking it: in a strength block it sits
+            // at 6–8 while the primary works at 3–6.
+            if goal == .strength && experienceLevel != .beginner {
+                return (config.compoundSets, "6-8")
+            }
             return (config.compoundSets, config.compoundReps)
         case .accessory:
             return (config.isolationSets, config.isolationReps)
@@ -1177,9 +1185,11 @@ struct WorkoutGenerator {
                     })
                     return (okLoad && okEquip) || ex.isRehab || ex.isPrehab
                 },
-                // ~10 hard sets/muscle/week is near-maximal for novices;
-                // 8-12 reps at 2-3 RIR balances motor learning and stimulus.
-                compoundSets: 3, compoundReps: "8-12",
+                // ~10 hard sets/muscle/week is near-maximal for novices.
+                // 8-12 reps at 2-3 RIR balances motor learning and stimulus;
+                // a strength goal uses 6-10 so the lifts are heavy enough to
+                // learn bracing without going near a 3-rep max in month one.
+                compoundSets: 3, compoundReps: goal == .strength ? "6-10" : "8-12",
                 isolationSets: 2, isolationReps: "10-15"
             )
         case .intermediate:

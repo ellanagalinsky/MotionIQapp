@@ -13,6 +13,8 @@ final class ProgramPlanner {
         let schedule: TrainingSchedule
         /// Active injuries, for the run blocks' impact check.
         let injuries: [Injury]
+        /// The programme's safety engine; run blocks are judged by it too.
+        var safety: InjurySafetyEngine = .none
         let generator: WorkoutGenerator
         let startingLoad: ((Exercise, String) -> Double?)?
         /// Catalog advice for a lift on a given day (modification or
@@ -69,6 +71,27 @@ final class ProgramPlanner {
         var result: [PlannedDay] = []
         let budget = context.schedule.sessionMinutes
 
+        // Pools first, then the week's primary lift for every family that has
+        // a primary slot. Days are filled in order, and without this a
+        // secondary slot on Monday took the barbell overhead press that
+        // Thursday's primary slot was built around, leaving Thursday with the
+        // dumbbell variant as its main lift.
+        for day in days where day.kind != .rehab && day.kind != .mobility {
+            pools[day.dayOfWeek] = pool(day)
+        }
+        for day in days where day.kind != .rehab && day.kind != .mobility {
+            for slot in day.slots where slot.role == .primary && !slot.family.isSkill && primaries[slot.family] == nil {
+                if case .run = slot.family { continue }
+                if case .station = slot.family { continue }
+                let matching = (pools[day.dayOfWeek] ?? []).filter { slot.family.matches($0) && !Self.isActivationMove($0) }
+                guard !matching.isEmpty else { continue }
+                primaries[slot.family] = Self.rankedForCompound(
+                    matching, family: slot.family, role: .primary, goal: context.trainingGoal,
+                    preferStable: tuning.preferStable, experience: context.experience
+                )[0]
+            }
+        }
+
         for day in days {
             if day.kind == .rehab || day.kind == .mobility {
                 let items = therapeuticDay(day).map { PlannedItem(item: $0, role: nil) }
@@ -76,7 +99,7 @@ final class ProgramPlanner {
                 continue
             }
 
-            let candidates = pool(day)
+            let candidates = pools[day.dayOfWeek] ?? pool(day)
             pools[day.dayOfWeek] = candidates
             var items: [PlannedItem] = day.rehabBlock
                 ? opener(day).map { PlannedItem(item: $0, role: nil) }
@@ -87,10 +110,23 @@ final class ProgramPlanner {
                 for slot in day.slots where slot.role == role {
                     let item: WorkoutExercise
                     if case .run(let block) = slot.family {
-                        item = SyntheticExercises.runItem(block, experience: context.experience, injuries: context.injuries)
+                        item = SyntheticExercises.runItem(
+                            block, experience: context.experience, injuries: context.injuries,
+                            isBlocked: { !context.safety.isUsable($0) }
+                        )
                     } else {
                         let avoid = role == .accessory ? avoidAccessories : []
-                        guard let chosen = choose(slot, from: candidates, used: used, avoid: avoid,
+                        // An accessory slot takes a lift whose pattern is not
+                        // already in the session twice: three lunge variants
+                        // on one knee day is volume on one joint, not variety
+                        var pool = candidates
+                        if role == .accessory {
+                            var patternCounts: [MovementPattern: Int] = [:]
+                            for entry in items { patternCounts[entry.item.exercise.pattern, default: 0] += 1 }
+                            let fresh = candidates.filter { patternCounts[$0.pattern, default: 0] < 2 }
+                            if !fresh.isEmpty { pool = fresh }
+                        }
+                        guard let chosen = choose(slot, from: pool, used: used, avoid: avoid,
                                                   rungShift: rungShift, tuning: tuning),
                               !openerNames.contains(chosen.name.lowercased()) else { continue }
                         item = make(chosen, family: slot.family, role: role, day: day, tuning: tuning)
@@ -143,14 +179,16 @@ final class ProgramPlanner {
                 return fixed
             }
             let pick = Self.rankedForCompound(matching, family: slot.family, role: .primary,
-                                              goal: context.trainingGoal, preferStable: tuning.preferStable)[0]
+                                              goal: context.trainingGoal, preferStable: tuning.preferStable,
+                                              experience: context.experience)[0]
             primaries[slot.family] = pick
             return pick
         case .secondary:
             let primaryID = primaries[slot.family]?.id
             let others = matching.filter { $0.id != primaryID }
             let ranked = Self.rankedForCompound(others.isEmpty ? matching : others, family: slot.family, role: .secondary,
-                                                goal: context.trainingGoal, preferStable: tuning.preferStable)
+                                                goal: context.trainingGoal, preferStable: tuning.preferStable,
+                                                experience: context.experience)
             return ranked[0]
         case .accessory:
             let fresh = matching.filter { !avoid.contains($0.id) }
@@ -173,12 +211,29 @@ final class ProgramPlanner {
         .verticalPull:   ["pull-up", "chin-up", "neutral-grip pull-up", "lat pulldown", "pulldown"],
     ]
 
+    /// What a coach hands a novice first: the same patterns on implements
+    /// that are easier to learn and self-limiting under fatigue. A goblet
+    /// squat teaches the squat before a bar goes on the back; a trap bar
+    /// keeps the load centred; dumbbells let each side find its own path;
+    /// chest-supported and cable rows take the lower back out of it;
+    /// pulldowns and assisted pull-ups build toward the first pull-up.
+    static let beginnerPreferredNames: [SlotFamily: [String]] = [
+        .squat:          ["goblet squat", "leg press", "box squat", "safety bar squat", "front squat", "back squat", "hack squat"],
+        .hinge:          ["trap bar", "hex bar", "romanian deadlift", "hip thrust", "kettlebell deadlift", "dumbbell deadlift", "deadlift"],
+        .lunge:          ["split squat", "reverse lunge", "step-up", "step up", "walking lunge", "bulgarian split squat"],
+        .horizontalPush: ["dumbbell bench press", "push-up", "machine chest press", "chest press", "incline dumbbell press", "bench press"],
+        .verticalPush:   ["dumbbell overhead press", "seated dumbbell press", "landmine press", "arnold press", "overhead press"],
+        .horizontalPull: ["chest-supported row", "seated cable row", "cable row", "dumbbell row", "one-arm dumbbell row", "inverted row", "seal row", "barbell row"],
+        .verticalPull:   ["lat pulldown", "pulldown", "assisted pull-up", "neutral-grip pull-up", "chin-up", "pull-up"],
+    ]
+
     /// Specialised variants that belong in secondary slots, not as the
     /// lift a block is built around.
     static let variantMarkers = [
         "snatch-grip", "snatch grip", "z-press", "z press", "decline", "push press", "paused", "pause ",
         "deficit", "tempo", "1.5", "pin ", "board", "floor press", "spoto", "jefferson", "zercher",
-        "sissy", "pistol", "shrimp", "bottoms-up", "kneeling",
+        "sissy", "pistol", "shrimp", "bottoms-up", "kneeling", "overhead squat", "assisted", "anderson",
+        "block pull", "rack pull", "good morning",
     ]
 
     /// Primary and secondary ordering: for the primary, no specialised
@@ -186,9 +241,11 @@ final class ProgramPlanner {
     /// then stability (re-establish phases) or a barbell (strength goal);
     /// then the pool's own safety order.
     static func rankedForCompound(
-        _ pool: [Exercise], family: SlotFamily, role: SlotRole, goal: TrainingGoal, preferStable: Bool
+        _ pool: [Exercise], family: SlotFamily, role: SlotRole, goal: TrainingGoal, preferStable: Bool,
+        experience: ExperienceLevel = .intermediate
     ) -> [Exercise] {
-        let preferred = preferredNames[family] ?? []
+        let beginner = experience == .beginner
+        let preferred = (beginner ? beginnerPreferredNames[family] : nil) ?? preferredNames[family] ?? []
         func preference(_ exercise: Exercise) -> Int {
             let n = exercise.name.lowercased()
             return preferred.firstIndex { n.contains($0) } ?? preferred.count
@@ -206,7 +263,10 @@ final class ProgramPlanner {
                 let sa = a.element.stabilityDemand, sb = b.element.stabilityDemand
                 if sa != sb { return sa < sb }
             }
-            if role == .primary {
+            // Specialised variants and regressions (paused, deficit, assisted)
+            // rank behind the plain lift for primaries and secondaries alike;
+            // a beginner's preference list is the authority instead
+            if !beginner {
                 let va = isVariant(a.element), vb = isVariant(b.element)
                 if va != vb { return !va }
             }
@@ -214,7 +274,7 @@ final class ProgramPlanner {
             if pa != pb { return pa < pb }
             let ta = a.element.effectiveStrengthTier, tb = b.element.effectiveStrengthTier
             if ta != tb { return ta < tb }
-            if !preferStable && goal == .strength {
+            if !preferStable && goal == .strength && !beginner {
                 let ba = a.element.usesBarbell, bb = b.element.usesBarbell
                 if ba != bb { return ba }
             }
@@ -432,11 +492,15 @@ final class ProgramPlanner {
         tuning: PhaseTuning,
         phaseName: String?
     ) -> [Workout] {
-        planned.map { day in
-            let exercises = day.items.enumerated().map { index, entry -> WorkoutExercise in
+        let budget = context.schedule.sessionMinutes
+        return planned.map { day in
+            var exercises = day.items.enumerated().map { index, entry -> WorkoutExercise in
                 var we = entry.item
                 let therapeutic = entry.role == nil || we.exercise.isTherapeutic
-                if !therapeutic {
+                if SyntheticExercises.isRunBlock(we.exercise) {
+                    // Runs progress by distance or efforts, not by sets
+                    we = SyntheticExercises.progressed(we, weekInBlock: weekInBlock, isDeload: isDeload)
+                } else if !therapeutic {
                     if isDeload {
                         we.sets = max(2, we.sets / 2)
                     } else {
@@ -452,6 +516,18 @@ final class ProgramPlanner {
                 }
                 we.order = index
                 return we
+            }
+            // Weeks 3 and 4 add a set to every lift. When that pushes the
+            // session past its length, the extra set comes back off the
+            // accessories first, then the secondaries; the primaries keep
+            // their progression. Week 1 was planned to fit, so this only
+            // trims what the block added.
+            if !isDeload && weekInBlock >= 3 {
+                let order = day.items.indices.filter { day.items[$0].role == .accessory }.reversed()
+                    + day.items.indices.filter { day.items[$0].role == .secondary }.reversed()
+                for i in order where WorkoutEngine.estimateDuration(exercises: exercises) > budget + 5 {
+                    if exercises[i].sets > day.items[i].item.sets { exercises[i].sets -= 1 }
+                }
             }
             let name = (phaseName.map { "\($0) · " } ?? "") + day.plan.name + (isDeload ? " (Deload)" : "")
             return Workout(

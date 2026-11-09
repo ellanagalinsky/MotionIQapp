@@ -126,6 +126,11 @@ class AppState {
     /// Only loaded when the user has active injuries.
     private(set) var rehabCatalog: [SupabaseRehabExercise] = []
 
+    /// Clinical rehab protocols (diagnosis × phase → exercises and doses).
+    /// The program builder opens rehab days and hybrid days with these when
+    /// the person's injury is linked to a diagnosis.
+    private(set) var rehabProtocols: [SupabaseRehabProtocol] = []
+
     /// Clinical contraindication mapping from Supabase.
     /// Maps each BodyPart to the set of MuscleGroups that are clinically
     /// unsafe to load. Empty until Supabase data is fetched — WorkoutGenerator
@@ -438,6 +443,10 @@ class AppState {
             maxAttempts: 1
         ) { try await SupabaseService.fetchRehabExercises() }
 
+        async let protocolsAttempt: Result<[SupabaseRehabProtocol], Error> = Self.attempt(
+            maxAttempts: 1
+        ) { try await SupabaseService.fetchRehabProtocols() }
+
         // Exercises — critical. On failure populate the offline seed.
         switch await exercisesAttempt {
         case .success(let exercises):
@@ -522,6 +531,18 @@ class AppState {
         case .failure(let error):
             rehabCatalog = []
             print("AppState: rehab catalog failed — \(error.localizedDescription)")
+        }
+
+        // Rehab protocols — non-critical. Without them rehab days fall back
+        // to the generic tiers (rehab rows for the region, then prehab,
+        // isometrics and mobility).
+        switch await protocolsAttempt {
+        case .success(let protocols):
+            rehabProtocols = protocols
+            print("AppState: loaded \(protocols.count) rehab protocol rows from Supabase")
+        case .failure(let error):
+            rehabProtocols = []
+            print("AppState: rehab protocols failed — \(error.localizedDescription)")
         }
 
         updateFilteredExercises()
@@ -1296,12 +1317,17 @@ class AppState {
             var decisions: [UUID: ProgressiveOverloadService.Decision] = [:]
             for log in exercises {
                 let done = log.sets.filter(\.isCompleted).map { (weight: $0.weight, reps: $0.reps) }
+                let exerciseID = log.workoutItem.exercise.id
                 if let d = ProgressiveOverloadService.nextLoad(
                     exercise: log.workoutItem.exercise,
                     prescribedReps: log.workoutItem.reps,
-                    completedSets: done
+                    completedSets: done,
+                    priorShortSessions: strengthProfile.shortSessionStreak(for: exerciseID)
                 ) {
-                    decisions[log.workoutItem.exercise.id] = d
+                    decisions[exerciseID] = d
+                    // The two-strike rule: a load drops only when the rep
+                    // range is missed two sessions running
+                    strengthProfile.recordSessionOutcome(exerciseID: exerciseID, fellShort: d.fellShort)
                 }
             }
             var touched: [Workout] = []

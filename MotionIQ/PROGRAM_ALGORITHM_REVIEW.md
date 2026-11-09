@@ -368,3 +368,146 @@ SchedulePickerView.swift` (the new builder step).
 - Modification rows are generated content of uneven fit ("TRX assisted" on a
   cable internal rotation); a clinician should review them before they are
   shown prominently.
+
+---
+
+## Phase 3 changes (2026-11-09): one safety engine, clinical protocols, coaching corrections
+
+Full pass over the planner, the generator, the safety layers, the progression
+engine and the catalog, as coach and clinician. What changed and why.
+
+### Safety: one engine, judged on the right joint
+
+- **`Services/InjurySafetyEngine.swift`** is now the only place that decides
+  whether an exercise is safe. Four gates in a fixed order: restriction tokens
+  for the region and diagnosis (overhead for a shoulder, hinge for a sore
+  back), the lift's compression and shear on the injured joint itself, the
+  whole-body caps (cervical and axial load for a neck, lumbar for a back,
+  impact and balance for a knee, ankle or hip), then the diagnosis's clinical
+  rows. A catalog modification keeps the lift with its note at any gate. The
+  builder's strength pools, rehab days and openers all call it;
+  `ExerciseClassifier` is a thin wrapper over it. The classifier's own caps
+  gate, the guard's token gate and the filter's joint gate no longer run as
+  three separate opinions.
+- **A knee no longer blocks deadlifts.** The knee caps capped axial
+  compression (a spinal score; a deadlift scores 8) and stability demand (a
+  standing curl scores 6), which removed every hinge and most standing
+  upper-body work for a sore knee. Knee, ankle and hip caps now cover impact
+  and balance only; loaded squatting is handled by the joint-specific caps,
+  which judge a knee on knee load. Joint thresholds moved to mild ≥9/≥8,
+  moderate ≥7/≥6, severe ≥5/≥4 (compression/shear), so a mild injury loses
+  only the heaviest loading of that joint and a moderate knee keeps lunges
+  and step-ups while losing loaded squats.
+- **Muscle names map correctly.** `MuscleGroup.from` filed "peroneus longus",
+  "extensor carpi radialis longus" and "abductor pollicis longus" under
+  *neck* through the bare "longus" token, "pronator teres" under the rotator
+  cuff, and "posterior shoulder", "lower leg" and "supinator" nowhere. A neck
+  injury was therefore excluding ankle and elbow rehab rows. Specific names
+  now precede the short tokens.
+
+### Clinical protocols drive rehab
+
+- The `rehab_protocols` table (216 rows: 54 diagnoses × 4 phases, with
+  doses) was never read. Every one of its 1,247 exercise names matches a
+  catalog row. The app now fetches it (`SupabaseService.fetchRehabProtocols`),
+  and when an injury is linked to a diagnosis, the rehab day opens with up to
+  four exercises from the protocol for the person's current phase, dosed as
+  the protocol writes them ("3×10 RPE 2" → 3 × 10 at RPE 2), and a hybrid
+  day's opener takes up to two. The generic tiers fill the rest. Injuries
+  without a diagnosis behave as before.
+- Rehab days are capped at six exercises, mobility days at five, and the
+  prehab activation pair rotates through the week instead of repeating the
+  same two moves every day.
+
+### Coaching corrections
+
+- **Beginners start on the right implements.** Primary and secondary lifts
+  for a beginner prefer goblet squat, leg press and box squat; trap-bar and
+  Romanian deadlift; dumbbell bench and push-ups; dumbbell overhead and
+  landmine press; chest-supported, cable and dumbbell rows; pulldowns and
+  assisted pull-ups. The barbell tiebreak is off for beginners. Beginners on
+  a strength goal lift 3 × 6–10 on compounds instead of 8–12.
+- **Secondary compounds in a strength block work at 6–8**, not 3–6: the
+  second lift in a family builds the muscle behind the main lift rather than
+  peaking it.
+- **Deload never falls on the programme's last week.** A 16-week programme
+  deloads in weeks 4, 8 and 12 and finishes on a full week.
+- **Runs progress by distance, not sets.** Interval sessions add one effort
+  from week 3 of a block; a continuous run adds a kilometre (four minutes on
+  a machine) a week from week 3; a deload halves the efforts or takes a
+  third off the distance. Runs carry their own effort (RPE 8 for intervals
+  and compromised runs, 5 for long and easy). Before this, the set bump
+  turned "6 km easy" into "2 × 6 km easy".
+- **Load drops on the second miss, not the first.** Double progression held
+  or raised correctly but cut the load 5% the first time one set fell below
+  the range. One bad session is noise (sleep, stress, a long day). The record
+  now keeps a short-session streak; the first miss holds with a warning, the
+  second in a row drops the load.
+- **Rehab goals need an active injury.** The builder's goal list now greys
+  out Rehab and Strength & Rehab until an injury is active, and Hyrox until
+  intermediate experience, with the reason shown under the description. The
+  Programs grid already did this; the builder did not.
+
+### Catalog
+
+- Migration `20261109_catalog_vocabulary_cleanup.sql`: equipment is one
+  lowercase snake_case token per implement (eleven spellings collapsed, 29
+  NULLs set to bodyweight); 23 single-leg, single-arm and split-squat rows
+  that had no unilateral flag now carry it; twenty specialty variants
+  (paused, deficit, pin, Zercher, Z-press, push press, good morning,
+  overhead squat, and the machine and close-grip variants) moved from tier 1
+  to tier 2, leaving seventeen true main lifts in tier 1.
+- Six rows added through `tools/catalog/import_exercises.py`: Doorway Towel
+  Row and Table Inverted Row (the first bodyweight pulling exercises in the
+  catalog), and four loaded calf raises (dumbbell standing, barbell standing,
+  dumbbell seated, single-leg dumbbell), so a bodyweight-only Pull day and
+  the calf accessory slot have real strength rows to draw from.
+- Equipment shows as "Cable Machine" rather than "cable_machine" on the
+  exercise screen; band and bodyweight rows no longer ask for a load.
+
+### Tests (`MotionIQTests/ProgramPlannerTests.swift`)
+
+Programmes are generated from a snapshot of the live catalog
+(`MotionIQTests/Fixtures/`, 506 exercises, 255 injury rows, 216 protocols) and
+checked rather than eyeballed. The matrix test builds every goal × 3/4/5 days ×
+beginner/intermediate × no injury / moderate ACL / mild lower back (8 weeks,
+60 min, full gym) and asserts: every week has its sessions, no day is empty,
+no lift repeats in a session, every session is within 15 minutes of the chosen
+length, and with an injury nothing the safety engine blocks appears anywhere.
+Focused tests cover the fixed primaries, the knee-keeps-hinges rule, beginner
+implements and rep ranges, calisthenics kit, run progression, protocol openers,
+the two-strike load rule, the muscle mapper, protocol dose parsing and the
+joint-specific gates. All 13 pass (2026-11-09). Run them with:
+
+    xcodebuild test -project MotionIQ/MotionIQ.xcodeproj -scheme MotionIQ \
+      -destination 'platform=iOS Simulator,id=<UDID>' -only-testing:MotionIQTests -skipMacroValidation
+
+The first run found two more defects, both fixed: a mild lower-back injury
+banned running through an impact cap meant for jumping (caps rewritten per
+severity), and weeks 3 and 4 ran 20 minutes over the chosen length because
+every lift gained a set; the extra set now comes back off accessories, then
+secondaries, until the session fits.
+
+### Verified in the simulator (2026-11-09)
+
+Strength, 4 weeks, 4 days, 60 min, intermediate, moderate left ACL, full gym:
+Upper A = bench, bent-over row, dumbbell overhead press 6–8, assisted pull-up
+6–8, triceps and chest accessories; Upper B = barbell overhead press and
+pull-up as primaries, close-grip bench and Pendlay row at 6–8; Lower A opens
+with the band walk and clamshell, then two subacute-protocol items (terminal
+knee extension, mini squat), then trap-bar deadlift, walking lunge, sliding
+leg curl and a calf raise; Lower B the same opener, conventional deadlift,
+reverse lunge, lunge and calf accessories. 60–65 minutes a day. Before Phase 3
+the same profile got two lifts on each lower day.
+
+### Left for later
+
+- The `contraindications`, `modifications` and `progressions` tables still
+  cover four regions well and knee, shoulder, ankle, elbow and wrist thinly;
+  the joint caps and protocols carry those regions for now.
+- A moderate knee still has no loaded squat at all (every squat profile
+  scores ≥7 on knee compression). Partial-range leg press or box squat to a
+  high box would be the clinical middle ground; the catalog has no such row.
+- The live "generate a workout" path on the Body tab still goes through
+  `ExerciseFilterService` and the generator's own muscle filters; it should
+  call the safety engine as the builder does.
