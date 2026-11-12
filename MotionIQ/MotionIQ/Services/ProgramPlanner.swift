@@ -41,9 +41,36 @@ final class ProgramPlanner {
     /// The lift chosen for each primary family. Set once, reused on every
     /// day and in every block of the programme.
     private var primaries: [SlotFamily: Exercise] = [:]
+    /// `Exercise.movementKey` is string work; each exercise is asked many times.
+    private var movementKeys: [UUID: String] = [:]
 
     init(context: Context) {
         self.context = context
+    }
+
+    private func movementKey(_ exercise: Exercise) -> String {
+        if let cached = movementKeys[exercise.id] { return cached }
+        let key = exercise.movementKey
+        movementKeys[exercise.id] = key
+        return key
+    }
+
+    /// Lower-body compound patterns load the same joints whatever the
+    /// variant, so a session takes at most two lifts of each: two lunges,
+    /// two hinges, two squats. Upper-body accessories are single-joint work
+    /// filed under push or pull and are not limited this way (a day with two
+    /// presses and two pulls still gets its triceps and biceps work).
+    private static let jointLimitedPatterns: Set<MovementPattern> = [.squat, .lunge, .hinge]
+
+    private static func isPatternSaturated(_ exercise: Exercise, in items: [PlannedItem]) -> Bool {
+        // Runs, carries and sled work are filed beside lunges; they are not lunges
+        func counts(_ candidate: Exercise) -> Bool {
+            jointLimitedPatterns.contains(candidate.pattern) && candidate.rawPattern != "gait_locomotion"
+        }
+        guard counts(exercise) else { return false }
+        return items.filter {
+            $0.role != nil && counts($0.item.exercise) && $0.item.exercise.pattern == exercise.pattern
+        }.count >= 2
     }
 
     // MARK: - Planning a week
@@ -104,7 +131,6 @@ final class ProgramPlanner {
             var items: [PlannedItem] = day.rehabBlock
                 ? opener(day).map { PlannedItem(item: $0, role: nil) }
                 : []
-            let openerNames = Set(items.map { $0.item.exercise.name.lowercased() })
 
             for role in [SlotRole.primary, .secondary, .accessory] {
                 for slot in day.slots where slot.role == role {
@@ -116,19 +142,18 @@ final class ProgramPlanner {
                         )
                     } else {
                         let avoid = role == .accessory ? avoidAccessories : []
-                        // An accessory slot takes a lift whose pattern is not
-                        // already in the session twice: three lunge variants
-                        // on one knee day is volume on one joint, not variety
-                        var pool = candidates
-                        if role == .accessory {
-                            var patternCounts: [MovementPattern: Int] = [:]
-                            for entry in items { patternCounts[entry.item.exercise.pattern, default: 0] += 1 }
-                            let fresh = candidates.filter { patternCounts[$0.pattern, default: 0] < 2 }
-                            if !fresh.isEmpty { pool = fresh }
+                        // Never the movement the session already has under
+                        // another implement (a reverse lunge after a barbell
+                        // reverse lunge, a clamshell after the opener's), and
+                        // no accessory that would be a third lunge, hinge or
+                        // squat for the day.
+                        let dayKeys = Set(items.map { movementKey($0.item.exercise) })
+                        let pool = candidates.filter { candidate in
+                            !dayKeys.contains(movementKey(candidate))
+                                && (role != .accessory || !Self.isPatternSaturated(candidate, in: items))
                         }
                         guard let chosen = choose(slot, from: pool, used: used, avoid: avoid,
-                                                  rungShift: rungShift, tuning: tuning),
-                              !openerNames.contains(chosen.name.lowercased()) else { continue }
+                                                  rungShift: rungShift, tuning: tuning) else { continue }
                         item = make(chosen, family: slot.family, role: role, day: day, tuning: tuning)
                     }
                     // Primaries always fit; the rest only while the session has time
@@ -181,7 +206,10 @@ final class ProgramPlanner {
             let pick = Self.rankedForCompound(matching, family: slot.family, role: .primary,
                                               goal: context.trainingGoal, preferStable: tuning.preferStable,
                                               experience: context.experience)[0]
-            primaries[slot.family] = pick
+            // The programme's main lift for the family stays what it is: a
+            // day that cannot use it (already used this week, or the opener
+            // holds the same movement) takes another without replacing it.
+            if primaries[slot.family] == nil { primaries[slot.family] = pick }
             return pick
         case .secondary:
             let primaryID = primaries[slot.family]?.id
@@ -356,8 +384,8 @@ final class ProgramPlanner {
             sets: sets,
             reps: rx.reps,
             restSeconds: Self.rest(for: role, exercise: exercise, goal: context.trainingGoal),
-            notes: context.noteFor(day, exercise),
-            order: 0
+            order: 0,
+            coachNote: context.noteFor(day, exercise)
         )
     }
 
@@ -431,11 +459,17 @@ final class ProgramPlanner {
             var added = false
             for d in dayIndices {
                 let muscles = VolumeLedger.muscles(for: key)
+                let dayItems = result[d].items
+                let dayKeys = Set(dayItems.map { movementKey($0.item.exercise) })
                 let candidates = (pools[result[d].plan.dayOfWeek] ?? []).filter { ex in
                     !used.contains(ex.id) && (!ex.isTherapeutic || ex.strengthTier != nil)
                         && ex.primaryMuscleGroups.contains(where: muscles.contains)
                         && (ex.effectiveStrengthTier >= 3 || !ex.isCompound)
                         && !Self.isActivationMove(ex)
+                        // Same rules as the accessory slots: no repeat of a
+                        // movement in the session, no third lunge or hinge
+                        && !dayKeys.contains(movementKey(ex))
+                        && !Self.isPatternSaturated(ex, in: dayItems)
                 }
                 let fresh = candidates.filter { !avoid.contains($0.id) }
                 guard let pick = Self.rankedForAccessory(fresh.isEmpty ? candidates : fresh).first else { continue }
@@ -483,6 +517,7 @@ final class ProgramPlanner {
     /// One week of workouts from a planned week. Sets accumulate across the
     /// block (+1 on every slot from week 3), effort tightens, and a deload
     /// week halves the sets at RPE 6. Therapeutic rows keep their dose.
+    /// Every week is then fitted to the session length the person chose.
     func expand(
         week planned: [PlannedDay],
         programID: UUID,
@@ -517,16 +552,57 @@ final class ProgramPlanner {
                 we.order = index
                 return we
             }
-            // Weeks 3 and 4 add a set to every lift. When that pushes the
-            // session past its length, the extra set comes back off the
-            // accessories first, then the secondaries; the primaries keep
-            // their progression. Week 1 was planned to fit, so this only
-            // trims what the block added.
-            if !isDeload && weekInBlock >= 3 {
-                let order = day.items.indices.filter { day.items[$0].role == .accessory }.reversed()
-                    + day.items.indices.filter { day.items[$0].role == .secondary }.reversed()
-                for i in order where WorkoutEngine.estimateDuration(exercises: exercises) > budget + 5 {
+            // The session has to fit its length in every week. What a week
+            // adds (a set from week 3, reps on bodyweight work, distance or
+            // efforts on a run) gives way first, from the least important
+            // lift up, so the volume moves toward the main lifts:
+            //  1. the added set comes back off accessories, then secondaries;
+            //  2. the added reps come back off accessories, then secondaries;
+            //  3. accessories give up one of their own sets (never below two);
+            //  4. the main lifts give back their added set, then their added reps;
+            //  5. a run gives back distance or efforts until the session fits;
+            //  6. when the main lifts alone outrun a short session, they give
+            //     up a set at a time (never below two).
+            // Rehab and activation work keeps its dose throughout.
+            func isOver() -> Bool { WorkoutEngine.estimateDuration(exercises: exercises) > budget + 5 }
+            if isOver() {
+                let indices = Array(day.items.indices)
+                func lifts(_ role: SlotRole) -> [Int] {
+                    Array(indices.filter {
+                        day.items[$0].role == role && !SyntheticExercises.isRunBlock(day.items[$0].item.exercise)
+                    }.reversed())
+                }
+                let accessories = lifts(.accessory), secondaries = lifts(.secondary), mains = lifts(.primary)
+                func giveBackSet(_ i: Int) {
                     if exercises[i].sets > day.items[i].item.sets { exercises[i].sets -= 1 }
+                }
+                func giveBackReps(_ i: Int) {
+                    let base = day.items[i].item.reps
+                    guard exercises[i].reps != base else { return }
+                    var delta = 2 * (weekInBlock - 1)
+                    while delta > 0 && isOver() {
+                        delta -= 2
+                        exercises[i].reps = Self.bumpReps(base, by: delta) ?? base
+                    }
+                    exercises[i].prescribedWeightLbs = context.startingLoad?(exercises[i].exercise, exercises[i].reps)
+                }
+                for i in accessories + secondaries where isOver() { giveBackSet(i) }
+                for i in accessories + secondaries where isOver() { giveBackReps(i) }
+                for i in accessories where isOver() {
+                    if exercises[i].sets > 2 && !exercises[i].exercise.isTherapeutic { exercises[i].sets -= 1 }
+                }
+                for i in mains where isOver() { giveBackSet(i) }
+                for i in mains where isOver() { giveBackReps(i) }
+                for i in indices.reversed() where SyntheticExercises.isRunBlock(exercises[i].exercise) {
+                    while isOver(), let shorter = SyntheticExercises.shortened(exercises[i]) { exercises[i] = shorter }
+                }
+                var gaveUp = true
+                while isOver() && gaveUp {
+                    gaveUp = false
+                    for i in mains where isOver() && exercises[i].sets > 2 && !exercises[i].exercise.isTherapeutic {
+                        exercises[i].sets -= 1
+                        gaveUp = true
+                    }
                 }
             }
             let name = (phaseName.map { "\($0) · " } ?? "") + day.plan.name + (isDeload ? " (Deload)" : "")

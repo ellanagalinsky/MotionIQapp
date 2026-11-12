@@ -82,7 +82,8 @@ struct WorkoutDetailWithNotesView: View {
                         exercise: we.exercise,
                         sets: we.sets,
                         reps: we.reps,
-                        reason: we.notes ?? "",
+                        // The planner's advice first, then the person's own note
+                        reason: [we.coachNote, we.notes].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n"),
                         prescribedWeightLbs: we.prescribedWeightLbs
                     )
                 }
@@ -289,12 +290,38 @@ struct WorkoutDetailWithNotesView: View {
             .buttonStyle(.plain)
             .accessibilityHint("Opens the exercise details")
 
+            // The planner's advice for this lift: how to do it around the
+            // injury, or the rehab protocol it comes from. Read-only, and
+            // separate from the load line so neither can replace the other.
+            if let advice = exercise.coachNote, !advice.isEmpty {
+                Label {
+                    Text(advice)
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "stethoscope")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(DesignSystem.Colors.warning)
+                }
+                .accessibilityElement(children: .combine)
+            }
+
             // Recommended load lives on its own line — inside the meta row it
             // forced every token to wrap character-by-character.
             if let weight = exercise.prescribedWeightLbs {
-                Label("Recommended load: \(appState.weightUnit.format(lbs: weight))", systemImage: "scalemass.fill")
-                    .font(DesignSystem.Typography.caption.weight(.semibold))
-                    .foregroundStyle(DesignSystem.Colors.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Recommended load: \(appState.weightUnit.format(lbs: weight))", systemImage: "scalemass.fill")
+                        .font(DesignSystem.Typography.caption.weight(.semibold))
+                        .foregroundStyle(DesignSystem.Colors.accent)
+                    // Why the load is what it is, from the last logged session
+                    if let why = exercise.loadNote, !why.isEmpty {
+                        Text(why)
+                            .font(DesignSystem.Typography.caption)
+                            .foregroundStyle(DesignSystem.Colors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             } else if appState.strengthProfile.exerciseAcceptsWeight(exercise.exercise),
                !exercise.exercise.isRehab {
                 Label("Log the weight you use — the next session gets a recommended load", systemImage: "scalemass")

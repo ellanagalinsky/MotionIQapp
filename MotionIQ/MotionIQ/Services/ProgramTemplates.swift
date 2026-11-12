@@ -469,6 +469,32 @@ extension Exercise {
     /// The catalog's own pattern string, lowercased.
     var rawPattern: String { movementPattern.lowercased() }
 
+    /// Words that name the implement rather than the movement. Longer
+    /// phrases first so "trap bar" goes before a bare "bar" could matter.
+    private static let implementPhrases = [
+        "resistance band", "smith machine", "cable machine", "trap bar", "hex bar", "ez bar",
+        "barbell", "dumbbells", "dumbbell", "kettlebell", "cable", "machine", "landmine",
+        "banded", "band", "bodyweight", "weighted", "trx", "with", "db", "kb",
+    ]
+
+    /// The movement without its implement: "Barbell Reverse Lunge", "Reverse
+    /// Lunge" and "Reverse Lunge (Dumbbell)" are one movement, "Clock Lunge"
+    /// is another. The planner uses it so a session never holds the same
+    /// movement twice under different names.
+    var movementKey: String {
+        var key = name.lowercased()
+        for mark in ["(", ")", "-", "–", "—", ",", "/"] {
+            key = key.replacingOccurrences(of: mark, with: " ")
+        }
+        key = " " + key.split(separator: " ").joined(separator: " ") + " "
+        for phrase in Self.implementPhrases {
+            key = key.replacingOccurrences(of: " \(phrase) ", with: " ")
+        }
+        let trimmed = key.split(separator: " ").joined(separator: " ")
+        // A name made only of implement words ("Cable Machine") keeps itself
+        return trimmed.isEmpty ? name.lowercased() : trimmed
+    }
+
     /// Overhead pressing, as opposed to horizontal pressing.
     var isVerticalPush: Bool {
         if rawPattern == "overhead_press" { return true }

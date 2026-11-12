@@ -108,6 +108,15 @@ enum BodyRegionImpactMap {
         }
     }
 
+    /// True for the regions that landing and push-off load: the lower limb
+    /// from hip to foot, and the spine, which takes the jolt.
+    static func limitsImpact(_ bodyPart: BodyPart) -> Bool {
+        switch WorkoutEngine.injuryKey(for: bodyPart) {
+        case "hip", "upper_leg", "knee", "lower_leg", "ankle", "lower_back", "neck": true
+        default: false
+        }
+    }
+
     /// Returns which body region zones are COMPLETELY SAFE for an injury.
     /// Use this to build the full-strength portion of the session.
     static func safeZones(for bodyPart: BodyPart) -> [String] {

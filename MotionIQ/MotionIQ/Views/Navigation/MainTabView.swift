@@ -100,6 +100,9 @@ struct MainTabView: View {
             if phase == .active {
                 appState.syncProgramWeeks()
                 showCheckIn = appState.needsCheckInToday
+                // Rehab phases also move with time (two and six weeks from
+                // onset), so a day away can be enough to change the plan
+                Task { await appState.replanProgramsIfInjuriesChanged() }
             }
         }
         .onChange(of: appState.pendingProgramRequest) { _, request in

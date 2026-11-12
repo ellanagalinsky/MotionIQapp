@@ -98,24 +98,8 @@ struct ProgramBuilderView: View {
     }
     
     private func syncViewModel() {
-        viewModel.exercises = appState.allExercises
-        viewModel.injuries = appState.selectedInjuries
-        // Pain-paused exercises plus whatever the active flare-ups keep out
-        viewModel.suppressedExerciseIDs = appState.excludedExerciseIDs
-        // Rule-based final pass: catches rehab exercises built on the fly with fresh ids
-        viewModel.exclusionRule = { appState.isExcludedFromNewWorkouts($0) }
-        viewModel.startingLoad = { exercise, reps in
-            appState.strengthProfile.recommendedStartingLoad(for: exercise, prescribedReps: reps)
-        }
-        viewModel.clinicalMapping = appState.clinicalContraindicationMap
-        viewModel.contraindications = appState.contraindicationsByExercise
-        viewModel.modifications = appState.exerciseModifications
-        viewModel.prehabCatalog = appState.prehabCatalog
-        viewModel.rehabCatalog = appState.rehabCatalog
-        viewModel.progressionCatalog = appState.progressionCatalog
-        viewModel.injuryCatalog = appState.injuryCatalog
-        viewModel.rehabProtocols = appState.rehabProtocols
-        viewModel.currentUser = appState.currentUser
+        // One place copies the inputs, shared with the re-planner
+        viewModel.configure(from: appState)
     }
 
     private var navigationTitle: String {

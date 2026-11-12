@@ -126,7 +126,9 @@ struct RehabPhaseEngine {
         let phases = injuries.map { injury in
             phase(
                 for: injury,
-                recentPain: painByInjury[injury.id] ?? [],
+                // The injury's own latest pain score when the caller has no
+                // history to offer, so every screen and the planner agree
+                recentPain: painByInjury[injury.id] ?? injury.painScore.map { [Double($0)] } ?? [],
                 milestonesCleared: milestonesByInjury[injury.id] ?? false,
                 userOverride: userOverride
             )
@@ -221,6 +223,16 @@ struct RehabPhaseEngine {
         case .moderate: 4.0
         case .mild:     1.5
         }
+    }
+}
+
+extension Injury {
+    /// The phase this injury is in today: the server's or the person's own
+    /// setting when there is one, otherwise the latest pain score and the
+    /// time since it was reported. The planner, the safety engine, the rehab
+    /// protocols and the screens all read this one value.
+    var currentPhase: RehabPhase {
+        RehabPhaseEngine.phase(for: self, recentPain: painScore.map { [Double($0)] } ?? [])
     }
 }
 

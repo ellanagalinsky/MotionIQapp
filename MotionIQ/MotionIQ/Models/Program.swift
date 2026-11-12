@@ -21,7 +21,13 @@ struct Program: Codable, Identifiable, Equatable, Hashable {
     var startedAt: Date?
     /// 2 = built by the slot planner: days carry an explicit focus and
     /// `dayNumber` is the day of the week, so no name-based repair applies.
+    /// 3 = also keeps the planner's advice (`coachNote`) apart from the
+    /// person's own notes, so a re-plan can carry the notes forward.
     var plannerVersion: Int?
+    /// What the planner read from the person's injuries when it last planned
+    /// this programme (see `ProgramReplanner.signature`). When the injuries
+    /// no longer match it, the sessions not yet done are re-planned.
+    var injurySignature: String?
 
     init(
         id: UUID = UUID(),
@@ -38,7 +44,8 @@ struct Program: Codable, Identifiable, Equatable, Hashable {
         daysPerWeek: Int? = nil,
         sessionMinutes: Int? = nil,
         startedAt: Date? = nil,
-        plannerVersion: Int? = nil
+        plannerVersion: Int? = nil,
+        injurySignature: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -55,6 +62,7 @@ struct Program: Codable, Identifiable, Equatable, Hashable {
         self.sessionMinutes = sessionMinutes
         self.startedAt = startedAt
         self.plannerVersion = plannerVersion
+        self.injurySignature = injurySignature
     }
 
     /// Built by the slot planner (see `plannerVersion`).

@@ -35,9 +35,14 @@ struct ProfileView: View {
                                 appState.selectedInjuries = appState.selectedInjuries.map {
                                     $0.id == updated.id ? updated : $0
                                 }
-                                appState.currentUser?.injuries = appState.currentUser?.injuries.map {
-                                    $0.id == updated.id ? updated : $0
-                                } ?? []
+                                // Read, then write. Assigning through the optional
+                                // chain while the right-hand side reads the same
+                                // property is an overlapping access, and the app
+                                // stopped on it every time a check-in was saved.
+                                if var user = appState.currentUser {
+                                    user.injuries = user.injuries.map { $0.id == updated.id ? updated : $0 }
+                                    appState.currentUser = user
+                                }
                             }
                         )
 

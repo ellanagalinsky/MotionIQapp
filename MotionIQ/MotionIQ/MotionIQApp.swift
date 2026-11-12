@@ -22,6 +22,9 @@ struct MotionIQApp: App {
                 await appState.loadExercises()
                 await appState.loadPrograms()
                 await appState.strengthProfile.loadFromSupabase()
+                // Programmes just loaded may have been planned for an injury
+                // state that has since moved on
+                await appState.replanProgramsIfInjuriesChanged()
             }
             // Email links (confirm address, reset password) open the app as motioniq://…
             .onOpenURL { url in

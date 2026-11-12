@@ -66,8 +66,39 @@ class ProgramBuilderViewModel {
     /// Current user profile: experience level and equipment.
     var currentUser: User? = nil
 
+    /// Set when re-planning an existing programme, so it keeps the level it
+    /// was built for even if the profile has changed since.
+    var experienceOverride: ExperienceLevel? = nil
+
     private var experienceLevel: ExperienceLevel {
-        currentUser?.experienceLevel ?? .intermediate
+        experienceOverride ?? currentUser?.experienceLevel ?? .intermediate
+    }
+
+    /// Copies everything a build reads from the app's state. The builder
+    /// sheet and the re-planner both call it, so they plan from the same
+    /// inputs.
+    func configure(from appState: AppState) {
+        exercises = appState.allExercises
+        injuries = appState.selectedInjuries
+        // Pain-paused exercises plus whatever the active flare-ups keep out
+        suppressedExerciseIDs = appState.excludedExerciseIDs
+        // Rule-based final pass: catches rehab exercises built on the fly with fresh ids
+        exclusionRule = { [weak appState] in appState?.isExcludedFromNewWorkouts($0) ?? false }
+        startingLoad = { [weak appState] exercise, reps in
+            guard let appState else { return nil }
+            return appState.strengthProfile.recommendedStartingLoad(
+                for: exercise, prescribedReps: reps, unit: appState.weightUnit
+            )
+        }
+        clinicalMapping = appState.clinicalContraindicationMap
+        contraindications = appState.contraindicationsByExercise
+        modifications = appState.exerciseModifications
+        prehabCatalog = appState.prehabCatalog
+        rehabCatalog = appState.rehabCatalog
+        progressionCatalog = appState.progressionCatalog
+        injuryCatalog = appState.injuryCatalog
+        rehabProtocols = appState.rehabProtocols
+        currentUser = appState.currentUser
     }
 
     /// Starts the schedule from the person's experience level, once.
@@ -134,7 +165,7 @@ class ProgramBuilderViewModel {
 
     /// Last line of defence: anything the exclusion rule rejects is dropped
     /// from every workout, whichever pool it came from.
-    private func applyExclusions(to program: Program) -> Program {
+    func applyExclusions(to program: Program) -> Program {
         guard let rule = exclusionRule else { return program }
         var result = program
         for w in result.workouts.indices {
@@ -157,13 +188,20 @@ class ProgramBuilderViewModel {
     /// slots, balances weekly volume per muscle and expands the weeks.
     /// Internal rather than private so the test target can build programmes
     /// from a fixture catalog without driving the UI.
+    ///
+    /// `programID` also seeds the order the catalog is drawn in: building
+    /// again with the same id and the same inputs gives the same programme,
+    /// and building again after an injury change (a re-plan) alters only
+    /// what that change touches.
     func buildProgram(
         exercises allExercises: [Exercise],
         duration: ProgramLength,
         goal: Goal,
-        injuries: [Injury] = []
+        injuries: [Injury] = [],
+        programID: UUID = UUID()
     ) async -> Program {
-        let programId = UUID()
+        let programId = programID
+        let seed = Self.seed(from: programID)
         let trainingGoal = goal.trainingGoal
         let level = experienceLevel
         let generator = WorkoutGenerator(clinicalMapping: clinicalMapping)
@@ -188,22 +226,28 @@ class ProgramBuilderViewModel {
             equipment = equipment.filter(allowed.contains)
             if equipment.isEmpty { equipment = [.bodyweight] }
         }
-        let exercises = EquipmentAvailability.allowed(
-            allExercises.filter { !suppressedExerciseIDs.contains($0.id) },
-            equipment: equipment
-        ).shuffled()
+        // A different draw for every programme, the same draw every time
+        // for one programme (see `stableOrder`)
+        let exercises = Self.stableOrder(
+            EquipmentAvailability.allowed(
+                allExercises.filter { !suppressedExerciseIDs.contains($0.id) },
+                equipment: equipment
+            ),
+            seed: seed
+        )
 
         let tolerance = InjuryToleranceBuilder.build(from: activeInjuries, catalog: injuryCatalog)
 
         // Block A prehab picks, shared by every hybrid day
         let prehabBlockPool: [Exercise] = activeInjuries.isEmpty
             ? []
-            : Self.dedupedByName(PrehabSelector.selectBlockA(from: prehabCatalog, injuries: activeInjuries, limit: 4))
+            : safety.filter(Self.dedupedByName(PrehabSelector.selectBlockA(from: prehabCatalog, injuries: activeInjuries, limit: 4)))
 
         // The rehab catalog, narrowed to the injured regions and the current
         // rehab phase (pain from check-ins, time since onset)
+        let scoredByID = Dictionary(allExercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let rehabExercises = EquipmentAvailability.allowed(
-            rehabCatalog.map { $0.toExercise() }.filter { !suppressedExerciseIDs.contains($0.id) },
+            rehabCatalog.map { Self.rehabRow($0, scored: scoredByID) }.filter { !suppressedExerciseIDs.contains($0.id) },
             equipment: equipment,
             floor: 1
         )
@@ -301,13 +345,14 @@ class ProgramBuilderViewModel {
             var seen: Set<String> = []
             for injury in injuries {
                 guard let catalogId = injury.catalogId else { continue }
-                let phase = RehabPhaseEngine.phase(for: injury, recentPain: injury.painScore.map { [Double($0)] } ?? [])
+                let phase = injury.currentPhase
                 guard let protocolRow = rehabProtocols.first(where: {
                     $0.catalogId.uppercased() == catalogId.uppercased() && $0.rehabPhase == phase.serverValue
                 }) else { continue }
                 for (index, name) in protocolRow.exerciseNames.enumerated() where items.count < limit {
                     let key = name.lowercased()
-                    guard !seen.contains(key), let exercise = byName[key], safety.isUsable(exercise) else { continue }
+                    guard !seen.contains(key), let exercise = byName[key],
+                          safety.isUsable(exercise, prescribedFor: injury.id) else { continue }
                     seen.insert(key)
                     let rx = protocolRow.prescription(at: index)
                     var item = WorkoutExercise(
@@ -315,8 +360,8 @@ class ProgramBuilderViewModel {
                         sets: rx?.sets ?? exercise.defaultSets ?? 3,
                         reps: rx?.reps ?? exercise.defaultReps.map(WorkoutGenerator.normalizeReps) ?? "10-12",
                         restSeconds: restSeconds,
-                        notes: "\(phase.displayName) protocol for your \(injury.spokenName)",
-                        order: items.count
+                        order: items.count,
+                        coachNote: "\(phase.displayName) protocol for your \(injury.spokenName)"
                     )
                     item.targetRPE = rx?.rpe
                     items.append(item)
@@ -326,13 +371,23 @@ class ProgramBuilderViewModel {
         }
 
         /// A whole rehab or mobility day: the diagnosis protocols first, then
-        /// the PT pipeline fills the rest of the session.
+        /// the PT pipeline fills the rest of the session. Each call draws the
+        /// pool in its own fixed order, so sessions A, B and C differ from
+        /// each other and a rebuild gives the same three again.
+        var therapeuticCalls: UInt64 = 0
         func therapeuticDay(_ day: DayPlan) -> [WorkoutExercise] {
+            therapeuticCalls += 1
+            let daySeed = seed &+ therapeuticCalls &* 0x9E37_79B9_7F4A_7C15
             let isMobility = day.kind == .mobility
+            // Hops, bounds and jumps are filed as prehab in the catalog. They
+            // are power work: they reach a rehab day only when the diagnosis
+            // protocol prescribes them for the phase, never as filler, and
+            // never on a mobility day
+            func isCalm(_ ex: Exercise) -> Bool { ex.exerciseType != "plyometric" && ex.impactLoad <= 4 }
             let mainRows = exercises.filter { ex in
                 isMobility ? (ex.pattern == .mobility || ex.isPrehab) : (ex.isTherapeutic || ex.isIsometric)
             }
-            let pool = safety.filter(Self.dedupedByName(mainRows + regionFilteredRehab))
+            let pool = safety.filter(Self.dedupedByName((mainRows + regionFilteredRehab).filter(isCalm)))
             let sessionSize = isMobility ? 5 : 6
             let rest = isMobility ? 30 : 60
             // Protocols name whatever the PT prescribes for the phase, which
@@ -341,48 +396,68 @@ class ProgramBuilderViewModel {
             var items = isMobility ? [] : protocolItems(
                 for: activeInjuries, from: Self.dedupedByName(exercises + regionFilteredRehab), limit: 4, restSeconds: rest
             )
-            let taken = Set(items.map { $0.exercise.id })
+            // By name: the rehab catalog holds its own copy of some rows
+            let taken = Set(items.map { $0.exercise.name.lowercased() })
             let generated = generator.generateWorkout(
-                from: FilterResult(exercises: pool.filter { !taken.contains($0.id) }.shuffled(), substitutions: [:]),
+                from: FilterResult(
+                    exercises: Self.stableOrder(pool.filter { !taken.contains($0.name.lowercased()) }, seed: daySeed),
+                    substitutions: [:]
+                ),
                 goal: .rehab,
                 injuries: activeInjuries,
                 injuryTolerance: tolerance,
                 splitFocus: isMobility ? .mobility : .rehab,
                 excludedExerciseIDs: []
             )
+            // A short session takes fewer rows rather than running over.
+            // Three is the floor: a rehab day is never emptied.
+            let cap = schedule.sessionMinutes + 5
             for item in generated where items.count < sessionSize {
-                items.append(WorkoutExercise(exercise: item.exercise, sets: item.sets, reps: item.reps,
-                                             restSeconds: rest, notes: nil, order: items.count))
+                let row = WorkoutExercise(exercise: item.exercise, sets: item.sets, reps: item.reps,
+                                          restSeconds: rest, notes: nil, order: items.count)
+                if items.count >= 3 && WorkoutEngine.estimateDuration(exercises: items + [row]) > cap { continue }
+                items.append(row)
+            }
+            // The protocol's own rows can outrun the shortest sessions
+            while items.count > 3 && WorkoutEngine.estimateDuration(exercises: items) > cap {
+                items.removeLast()
             }
             return items
         }
 
         /// Activation and rehab work that opens a hybrid day when one of the
-        /// person's injuries affects it: two prehab picks (rotating through
-        /// the week), then the diagnosis protocol or two rehab rows.
+        /// person's injuries affects it: activation picks, then the diagnosis
+        /// protocol or rehab rows. An hour or more gets two of each, 45
+        /// minutes one activation and two rehab, 30 minutes one of each, so
+        /// the opener never takes the whole session. The activation picks
+        /// rotate: each opener starts where the last one stopped.
+        let activationCount = schedule.sessionMinutes <= 45 ? 1 : 2
+        let rehabCount = schedule.sessionMinutes <= 30 ? 1 : 2
+        var openersBuilt = 0
         func opener(_ day: DayPlan) -> [WorkoutExercise] {
             let affecting = injuriesAffecting(day)
             guard !affecting.isEmpty else { return [] }
             var items: [WorkoutExercise] = []
             if !prehabBlockPool.isEmpty {
-                let start = day.dayOfWeek % prehabBlockPool.count
-                for offset in 0..<min(2, prehabBlockPool.count) {
+                let start = (openersBuilt * activationCount) % prehabBlockPool.count
+                for offset in 0..<min(activationCount, prehabBlockPool.count) {
                     let ex = prehabBlockPool[(start + offset) % prehabBlockPool.count]
                     items.append(WorkoutExercise(
                         exercise: ex,
                         sets: ex.defaultSets ?? 2,
                         reps: ex.defaultReps.map(WorkoutGenerator.normalizeReps) ?? "10-12",
                         restSeconds: 30,
-                        notes: "Activation — prepare for the working set",
-                        order: items.count
+                        order: items.count,
+                        coachNote: "Activation — prepare for the working set"
                     ))
                 }
             }
+            openersBuilt += 1
             let rehabPool = safety.filter(Self.dedupedByName(WorkoutGenerator.ptProtocolExercises(for: affecting) + regionFilteredRehab))
                 .filter { ex in !items.contains { $0.exercise.name.lowercased() == ex.name.lowercased() } }
             let protocolPool = Self.dedupedByName(exercises + regionFilteredRehab)
                 .filter { ex in !items.contains { $0.exercise.name.lowercased() == ex.name.lowercased() } }
-            let fromProtocol = protocolItems(for: affecting, from: protocolPool, limit: 2, restSeconds: 45)
+            let fromProtocol = protocolItems(for: affecting, from: protocolPool, limit: rehabCount, restSeconds: 45)
             items += fromProtocol.enumerated().map { i, item in
                 var copy = item
                 copy.order = items.count + i
@@ -390,7 +465,7 @@ class ProgramBuilderViewModel {
             }
             let taken = Set(items.map { $0.exercise.id })
             for item in generator.rehabBlock(from: rehabPool.filter { !taken.contains($0.id) }, injuries: affecting,
-                                             limit: max(0, 2 - fromProtocol.count)) {
+                                             limit: max(0, rehabCount - fromProtocol.count)) {
                 items.append(WorkoutExercise(exercise: item.exercise, sets: item.sets, reps: item.reps,
                                              restSeconds: 45, notes: nil, order: items.count))
             }
@@ -421,7 +496,7 @@ class ProgramBuilderViewModel {
                     previousAccessories = Set(planned.flatMap(\.accessoryIDs))
                     for day in planned {
                         print("[ProgramBuilder] \(phase.name.map { "\($0) · " } ?? "")'\(day.plan.name)' (wk \(week)): "
-                              + day.items.map { "\($0.item.exercise.name) \($0.item.sets)×\($0.item.reps)" + ($0.item.notes.map { " {\($0.prefix(50))}" } ?? "") }.joined(separator: " | "))
+                              + day.items.map { "\($0.item.exercise.name) \($0.item.sets)×\($0.item.reps)" + ($0.item.coachNote.map { " {\($0.prefix(50))}" } ?? "") }.joined(separator: " | "))
                     }
                 }
                 // Deload closes each 4-week block of a programme that is long
@@ -487,11 +562,71 @@ class ProgramBuilderViewModel {
             isActive: false,
             daysPerWeek: schedule.daysPerWeek,
             sessionMinutes: schedule.sessionMinutes,
-            plannerVersion: 2
+            plannerVersion: 3,
+            // What this plan read from the injuries; a later mismatch
+            // triggers a re-plan of the sessions not yet done
+            injurySignature: ProgramReplanner.signature(for: injuries)
         )
     }
 
     // MARK: - Helpers
+
+    /// A number that is the same for a programme every time: the first half
+    /// of its id folded with the second.
+    static func seed(from id: UUID) -> UInt64 {
+        bits(of: id)
+    }
+
+    /// The catalog in a fixed pseudo-random order for one programme. Each
+    /// exercise's place comes from the seed and its own id, not from the
+    /// array it sits in, so the same programme always draws the same order
+    /// (a re-plan changes only what the injury change touches) and adding
+    /// an exercise to the catalog does not reshuffle the others. Swift's
+    /// own `shuffled()` and `Hasher` are random per launch, so neither can
+    /// be used here.
+    static func stableOrder(_ exercises: [Exercise], seed: UInt64) -> [Exercise] {
+        exercises
+            .map { (rank: mix(seed ^ bits(of: $0.id)), exercise: $0) }
+            .sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.exercise.name < $1.exercise.name }
+            .map(\.exercise)
+    }
+
+    private static func bits(of id: UUID) -> UInt64 {
+        let u = id.uuid
+        let high = [u.0, u.1, u.2, u.3, u.4, u.5, u.6, u.7].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        let low = [u.8, u.9, u.10, u.11, u.12, u.13, u.14, u.15].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        return high ^ (low &* 0x9E37_79B9_7F4A_7C15)
+    }
+
+    /// SplitMix64's finaliser: spreads nearby inputs across the whole range.
+    private static func mix(_ value: UInt64) -> UInt64 {
+        var z = value &+ 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+
+    /// A rehab catalog row as an exercise. Every rehab row is also a row of
+    /// the main catalog under the same id: the rehab table adds the region,
+    /// the phase label and the PT dose, and the main row carries the scores
+    /// the safety engine reads (joint load, impact, whether it is a jump).
+    /// Converted on its own the rehab row loses those scores, and a loaded
+    /// split squat or a box jump then reads as gentle. This keeps both.
+    static func rehabRow(_ row: SupabaseRehabExercise, scored: [UUID: Exercise]) -> Exercise {
+        var exercise = row.toExercise()
+        guard let main = scored[exercise.id] else { return exercise }
+        exercise.impactLevel = main.impactLevel
+        exercise.unilateral = main.unilateral
+        exercise.axialCompression = main.axialCompression
+        exercise.stabilityDemand = main.stabilityDemand
+        exercise.balanceComplexity = main.balanceComplexity
+        exercise.impactLoad = max(exercise.impactLoad, main.impactLoad)
+        exercise.exerciseType = main.exerciseType
+        for tag in ["plyometric", "explosive", "isometric"] where main.movementTags.contains(tag) && !exercise.movementTags.contains(tag) {
+            exercise.movementTags.append(tag)
+        }
+        return exercise
+    }
 
     /// Collapses exercises that share a name (case/whitespace-insensitive)
     /// to one entry. The LAST occurrence wins so that, in a `main + rehab`

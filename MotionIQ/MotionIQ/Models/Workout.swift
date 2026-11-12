@@ -46,6 +46,9 @@ struct WorkoutExercise: Codable, Identifiable, Equatable, Hashable {
     var sets: Int
     var reps: String // "8-12" or "30 sec" or "AMRAP"
     var restSeconds: Int
+    /// The person's own note on this exercise. The planner's advice and the
+    /// load decision have their own fields below, so neither can overwrite
+    /// what the person typed, and logging a weight cannot erase injury advice.
     var notes: String?
     var order: Int
 
@@ -63,6 +66,15 @@ struct WorkoutExercise: Codable, Identifiable, Equatable, Hashable {
     /// For rehab: "slow eccentric", "isometric hold", etc.
     var tempo: String?
 
+    /// Advice from the planner for this lift: how to modify it around an
+    /// injury, the easier version to use while healing, or the rehab
+    /// protocol it comes from. Rewritten when the programme is re-planned.
+    var coachNote: String?
+
+    /// What the last logged session means for the load ("Up from 60 kg:
+    /// every set hit 8 reps"). Written by the double-progression rule.
+    var loadNote: String?
+
     init(
         id: UUID = UUID(),
         exercise: Exercise,
@@ -73,7 +85,9 @@ struct WorkoutExercise: Codable, Identifiable, Equatable, Hashable {
         order: Int = 0,
         prescribedWeightLbs: Double? = nil,
         targetRPE: Int? = nil,
-        tempo: String? = nil
+        tempo: String? = nil,
+        coachNote: String? = nil,
+        loadNote: String? = nil
     ) {
         self.id = id
         self.exercise = exercise
@@ -85,6 +99,8 @@ struct WorkoutExercise: Codable, Identifiable, Equatable, Hashable {
         self.prescribedWeightLbs = prescribedWeightLbs
         self.targetRPE = targetRPE
         self.tempo = tempo
+        self.coachNote = coachNote
+        self.loadNote = loadNote
     }
 
     /// Codable backward-compat — older payloads won't have the weight fields.
@@ -100,6 +116,8 @@ struct WorkoutExercise: Codable, Identifiable, Equatable, Hashable {
         self.prescribedWeightLbs = try c.decodeIfPresent(Double.self, forKey: .prescribedWeightLbs)
         self.targetRPE = try c.decodeIfPresent(Int.self, forKey: .targetRPE)
         self.tempo = try c.decodeIfPresent(String.self, forKey: .tempo)
+        self.coachNote = try c.decodeIfPresent(String.self, forKey: .coachNote)
+        self.loadNote = try c.decodeIfPresent(String.self, forKey: .loadNote)
     }
 }
 

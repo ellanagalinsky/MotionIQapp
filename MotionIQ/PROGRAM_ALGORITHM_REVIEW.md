@@ -511,3 +511,158 @@ the same profile got two lifts on each lower day.
 - The live "generate a workout" path on the Body tab still goes through
   `ExerciseFilterService` and the generator's own muscle filters; it should
   call the safety engine as the builder does.
+
+## Phase 4 changes (2026-11-10 → 11-12): the walkthrough defects, a plan that follows the injury, rehab that suits the phase
+
+An 8-week strength programme was run in the simulator on 2026-11-10 (4 days,
+60 min, intermediate, moderate left ACL, kilograms) and read as a coach
+would. It showed six defects. All six are fixed. The wider tests written to
+prove the fixes found five more, also fixed.
+
+### The six from the walkthrough
+
+1. **Arm work is back on upper days.** Phase 3 added "an accessory slot skips
+   a pattern the session already has twice". Triceps and biceps isolation is
+   filed under push and pull, so on a day with two presses and two pulls both
+   arm slots found nothing. The rule now covers only what it was written
+   for: a third squat, lunge or hinge (`ProgramPlanner.isPatternSaturated`).
+2. **One movement, once a session.** Lower B held Barbell Reverse Lunge and
+   Reverse Lunge. `Exercise.movementKey` strips the implement from the name
+   ("barbell", "dumbbell", "banded", "with band", "(Dumbbell)" and so on), and
+   a slot or a top-up never takes a movement the session already has, the
+   rehab opener included.
+3. **Three notes, three fields.** The planner's advice ("Subacute protocol
+   for your left knee", a catalog modification) lived in `notes`, the same
+   field the load recommendation and the person's own note were written to,
+   so logging a weight erased the injury advice. `WorkoutExercise` now has
+   `coachNote` (the planner's, read-only on the card), `loadNote` (why the
+   recommended load is what it is) and `notes` (the person's own, editable).
+   `Program.plannerVersion` 3 marks programmes built this way.
+4. **Kilogram lifters get kilogram steps.** Double progression rounded in
+   pounds and converted, so 60 kg became 61 kg and the note read in pounds.
+   The arithmetic now runs in the person's unit: 2.5 kg steps (1 kg for
+   upper-body loads under 20 kg), 5 lb lower and 2.5 lb upper. 60 kg × 8 on
+   a 6–8 lift recommends 62.5 kg, and `WeightUnit.format` shows halves.
+   A session is also counted once, not once per set.
+5. **The programme follows the injury.** A programme was planned once and
+   never again: the opener stayed on the first day's protocol phase and the
+   restrictions never eased or tightened. Now:
+   - **The gates follow the rehab phase** (`InjurySafetyEngine.gatingSeverity`):
+     one step stricter while acute, as reported through subacute, one step
+     milder at return to function, mild at return to sport. A moderate knee
+     loses lunges as well as squats while acute and gets loaded squats back
+     at return to function.
+   - **Planning is repeatable.** The catalog order for a programme comes from
+     its id (`ProgramBuilderViewModel.stableOrder`) instead of a shuffle, so
+     planning the same programme again gives the same plan, and after an
+     injury change only what the change requires is different.
+   - **`ProgramReplanner`** watches a signature of the active injuries (id,
+     region, side, severity, diagnosis, phase). When it changes (a check-in
+     moves the phase, a severity edit, a new or resolved injury) the sessions
+     not yet done are planned again and merged: completed and past workouts
+     and custom ones stay; a lift still in the plan keeps its logged load,
+     its load note and the person's own note. Home shows a "Program updated"
+     banner saying what changed. The check runs when injuries change, when
+     the app comes to the foreground and after the catalogs load.
+6. **Sessions fit their length, and the opener rotates.** Week 3 ran 70
+   minutes on a 60-minute setting. Every week of every day kind is now
+   fitted to the chosen length plus five minutes (`ProgramPlanner.expand`):
+   what the week added gives way first, accessories before main lifts; a
+   run gives back distance or efforts; rehab days take fewer rows (never
+   fewer than three). The opener's activation picks rotate from one day to
+   the next and scale with the session (two and two for an hour, one
+   activation and two rehab for 45 minutes, one of each for 30).
+
+### Found by the wider tests
+
+- **78 rehab exercises shared 8 ids.** `SupabaseService.stableUUID` copied
+  the first 16 characters of the catalog id, so `REHAB_QUADRICEP_004` and
+  `REHAB_QUADRICEP_006` were one exercise to everything keyed by id (pain
+  reports, strength records, exclusions). Ids longer than 16 characters are
+  now hashed; shorter ids keep the UUID they always had.
+- **Hops and jumps reached injured knees.** Rehab and prehab rows skipped
+  every gate, and the catalog files pogo hops, bounding, box jumps and jump
+  rope as prehab, so a subacute ACL got single-leg pogo hops on a mobility
+  day. In the app's own clinical protocols those are return-to-sport work.
+  Therapeutic rows now have to suit the phase (`InjurySafetyEngine.
+  phaseViolation`): impact above 4 waits for return to function and above 6
+  for return to sport, for injuries of the spine and lower limb; a loaded
+  row (catalog joint-load score 2 or more) that works the injured joint
+  waits until the acute phase has passed; and a rehab row waits for the
+  phase the rehab catalog files it under. A row the diagnosis protocol
+  prescribes for the current phase is exempt for that injury (a calf
+  strain's protocol brings bounding back at return to function).
+- **Rehab rows lost their scores.** Every rehab catalog row is also a main
+  catalog row with the same id. Converted on its own it lost the joint-load
+  score and the plyometric type, so a split squat read as gentle. The
+  builder now merges the two (`ProgramBuilderViewModel.rehabRow`).
+- **Rehab and mobility days**: power and impact drills are never filler on
+  either (they arrive only through the protocol), and a row is not repeated
+  under the rehab catalog's copy of it.
+- **The bike or rower that stands in for running** was filed as gait, so a
+  severe or acute knee, hip or ankle blocked it as well and it was planned
+  anyway. It is now filed as seated cardio, the engine passes it, and while
+  the injury is acute the stand-in is steady work rather than hard
+  intervals.
+- **Saving a rehab check-in closed the app.** `ProfileView` wrote
+  `currentUser?.injuries` while reading the same property on the right-hand
+  side, an overlapping access that stops the app. Found when the re-plan was
+  exercised in the simulator; it happened on every check-in save and is not
+  new. The handler now reads, changes and writes back.
+
+### Tests
+
+26 planner tests, all passing (2026-11-12; there were 13). New: session lengths (30, 45 and 75
+minutes × five goals × beginner, intermediate and elite × with and without a
+knee injury, every week within five minutes of the setting), arm and leg
+accessories, movement keys, unique ids, kilogram progression, separate
+notes, a repeatable plan per programme id, phase gates, the re-plan merge,
+rehab rows by phase, the cardio stand-in, the opener rotation and session
+counting. The fixtures gained the prehab and rehab catalogs
+(`Fixtures/prehab.json`, `Fixtures/rehab.json`).
+
+### Verified in the simulator (2026-11-12)
+
+Guest, intermediate, full gym, moderate left ACL (subacute), kilograms.
+Strength, 8 weeks, 4 days, 60 min:
+
+- Upper A ends with a triceps pushdown, a chest fly and a curl; Upper B with
+  a face pull and a push-up variant. 60–65 minutes each.
+- Lower A opens with clamshell and single-leg balance, Lower B with band walk
+  and clamshell (the pool holds three activation moves, so two days share
+  one). Both follow with the subacute protocol (terminal knee extension,
+  mini squat), a deadlift, a lunge, and hamstring, glute and calf work. No
+  movement appears twice.
+- Trap bar deadlift logged at 60 kg × 8 for four sets: next week's card
+  reads "Recommended load: 62.5 kg", "Up from 60 kg — every set hit 8+ reps.
+  Aim for 6 reps at 62.5 kg", with the injury advice still above it.
+- Rehab check-in, all five milestones ticked, advanced to Return to
+  Function: 16 lower-body sessions were re-planned and the upper days left
+  alone. The opener now carries the return-to-function protocol (single-leg
+  leg press, Romanian deadlift), a loaded squat is back (safety bar squat,
+  goblet squat), and Home shows "Program updated. Left ACL Sprain / Tear is
+  now in the Return to Function phase. The sessions you have not done yet
+  were re-planned to match."
+
+### Left for later
+
+- **Signed-in programmes are saved once.** `user_programs.payload` is
+  written when the programme is created and never updated, and
+  `program_workouts` rows are written but never read back, so a signed-in
+  person's completed sessions, logged loads and re-plans do not survive a
+  relaunch. Guests are unaffected only because their programmes live in
+  memory. This needs fixing before launch.
+- **Injury onset is not asked.** A new injury counts as acute for its first
+  two weeks from the day it is entered, whatever its real age, until a
+  rehab check-in says otherwise. Asking "when did it start?" in the injury
+  flow would set the phase correctly from the first plan.
+- **Mobility days are mostly holds and activation**, not range-of-motion
+  work, although the catalog has 54 mobility rows. They are safe now; they
+  are not yet what the name promises.
+- **Prehab rows in the main catalog have no phase label.** The load score
+  stands in for one, and it files a slow Nordic curl as gentle. Labelling
+  the therapeutic rows with the earliest phase they suit would let the
+  engine drop the proxy.
+- **Short Hyrox sessions**: at 30 minutes a compromised run has no room for
+  its stations and the long run never grows. The station list is also thin
+  without sleds and ergs (two step-up variants in one circuit).

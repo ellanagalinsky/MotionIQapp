@@ -712,12 +712,30 @@ enum SupabaseService {
 
     /// Generates a deterministic UUID from a Supabase ID string (e.g. "EX0001").
     /// Used to create stable UUIDs that match between exercises and contraindications.
+    ///
+    /// Ids of up to 16 characters are copied byte for byte (the original
+    /// scheme, kept so "EX0412" maps where it always has). Longer ids are
+    /// hashed over their whole length: copying only the first 16 characters
+    /// gave "REHAB_QUADRICEP_001" … "_010" one shared UUID, so ten different
+    /// exercises were a single exercise to every id-keyed rule (one pain
+    /// report paused all ten, a rehab day could hold only one of them).
     static func stableUUID(from id: String) -> UUID {
-        // Convert the ID string to hex bytes for UUID construction
-        let data = id.data(using: .utf8) ?? Data()
+        let data = Array(id.utf8)
         var bytes = [UInt8](repeating: 0, count: 16)
-        for (i, byte) in data.prefix(16).enumerated() {
-            bytes[i] = byte
+        if data.count <= 16 {
+            for (i, byte) in data.enumerated() { bytes[i] = byte }
+        } else {
+            // Two FNV-1a passes with different seeds fill the 16 bytes
+            var high: UInt64 = 0xcbf2_9ce4_8422_2325
+            var low: UInt64 = 0x8422_2325_cbf2_9ce4
+            for byte in data {
+                high = (high ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+                low = (low ^ UInt64(byte) ^ (high >> 32)) &* 0x0000_0100_0000_01b3
+            }
+            for i in 0..<8 {
+                bytes[i] = UInt8(truncatingIfNeeded: high >> UInt64(8 * (7 - i)))
+                bytes[8 + i] = UInt8(truncatingIfNeeded: low >> UInt64(8 * (7 - i)))
+            }
         }
         // Set version 4 and variant bits for RFC 4122 compliance
         bytes[6] = (bytes[6] & 0x0F) | 0x40  // version 4

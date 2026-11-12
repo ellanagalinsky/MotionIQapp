@@ -48,12 +48,13 @@ final class UserStrengthProfileService {
     }
 
     /// Starting weight for a lift in a new program, derived from history
-    /// (e1RM scaled to the prescribed rep range). Nil until the user has
+    /// (e1RM scaled to the prescribed rep range) and rounded to a weight
+    /// that can be loaded in the person's unit. Nil until the user has
     /// logged this lift once.
-    func recommendedStartingLoad(for exercise: Exercise, prescribedReps: String) -> Double? {
+    func recommendedStartingLoad(for exercise: Exercise, prescribedReps: String, unit: WeightUnit = .pounds) -> Double? {
         guard exerciseAcceptsWeight(exercise) else { return nil }
         return ProgressiveOverloadService.startingLoad(
-            for: exercise, prescribedReps: prescribedReps, record: records[exercise.id]
+            for: exercise, prescribedReps: prescribedReps, record: records[exercise.id], unit: unit
         )
     }
 
@@ -125,7 +126,8 @@ final class UserStrengthProfileService {
         }
         existing.lastUsedReps = set.repsCompleted
         existing.lastUsedSets = max(existing.lastUsedSets, set.setNumber)
-        existing.totalSessions += 1
+        // One session per workout, not per set: the first set opens it
+        if set.setNumber == 1 { existing.totalSessions += 1 }
         existing.lastPerformedAt = set.loggedAt
 
         if let rpe = set.rpe {

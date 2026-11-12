@@ -69,6 +69,10 @@ enum MovementPattern: String, CaseIterable, Identifiable, Hashable {
         case "anti-rotation", "anti_rotation": return .core
         case "carry", "loaded_carry": return .core
         case "gait_locomotion", "gait": return .lunge
+        // Seated or supported machine cardio (the bike or rower that stands
+        // in for running). Not gait, not a lift, and not rehab: the default
+        // below would exempt it from the safety gates.
+        case "cardio": return .core
         case "isometric_stability", "isometric": return .core
         // Loaded pressing/pulling variants must NOT fall through to .rehab —
         // the contraindication guard exempts rehab-pattern exercises, so an

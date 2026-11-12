@@ -18,14 +18,19 @@ enum SyntheticExercises {
             || InjuryContraindicationGuard.isContraindicated(run, injuries: injuries)
             || WorkoutGenerator.isExerciseTraitUnsafe(run, for: injuries)
         let exercise = blocked ? lowImpactExercise(block) : run
-        let rx = prescription(block, experience: experience, lowImpact: blocked)
+        // A fresh or flared injury of the leg or spine keeps the stand-in
+        // steady: hard efforts wait until the acute phase has passed
+        let gentle = blocked && injuries.contains {
+            $0.isActive && BodyRegionImpactMap.limitsImpact($0.bodyPart) && $0.currentPhase == .acute
+        }
+        let rx = prescription(block, experience: experience, lowImpact: blocked, gentle: gentle)
         return WorkoutExercise(
             exercise: exercise,
             sets: rx.sets,
             reps: rx.reps,
             restSeconds: rx.rest,
-            notes: rx.note,
-            order: 0
+            order: 0,
+            coachNote: rx.note
         )
     }
 
@@ -43,7 +48,7 @@ enum SyntheticExercises {
     static func progressed(_ item: WorkoutExercise, weekInBlock: Int, isDeload: Bool) -> WorkoutExercise {
         var we = item
         let id = we.exercise.sourceId ?? ""
-        let easy = id.hasSuffix("_LONG") || id.hasSuffix("_EASY")
+        let easy = id.hasSuffix("_LONG") || id.hasSuffix("_EASY") || we.reps.lowercased().contains("steady")
         we.targetRPE = easy ? 5 : 8
 
         if we.sets > 1 {
@@ -67,6 +72,24 @@ enum SyntheticExercises {
             value = base + max(0, weekInBlock - 2) * unit
         }
         we.reps = we.reps.replacingCharacters(in: we.reps.range(of: #"^\d+"#, options: .regularExpression)!, with: String(value))
+        return we
+    }
+
+    /// A shorter version of a run block, for a session that would overrun
+    /// its length: one effort fewer (never below two), or a kilometre or
+    /// four minutes less (never below 2 km or 8 minutes). Nil at the floor.
+    static func shortened(_ item: WorkoutExercise) -> WorkoutExercise? {
+        var we = item
+        if we.sets > 1 {
+            guard we.sets > 2 else { return nil }
+            we.sets -= 1
+            return we
+        }
+        guard let match = we.reps.range(of: #"^\d+"#, options: .regularExpression),
+              let value = Int(we.reps[match]) else { return nil }
+        let unit = we.reps.lowercased().contains("km") ? 1 : 4
+        guard value - unit >= 2 * unit else { return nil }
+        we.reps = we.reps.replacingCharacters(in: match, with: String(value - unit))
         return we
     }
 
@@ -110,7 +133,7 @@ enum SyntheticExercises {
             id: SupabaseService.stableUUID(from: id),
             name: name,
             category: "Conditioning",
-            movementPattern: "gait_locomotion",
+            movementPattern: "cardio",
             movementTags: ["cardio", "compound"],
             primaryMuscles: ["quadriceps", "glutes"],
             secondaryMuscles: ["hamstrings", "calves"],
@@ -135,18 +158,27 @@ enum SyntheticExercises {
         let note: String?
     }
 
-    private static func prescription(_ block: RunBlock, experience: ExperienceLevel, lowImpact: Bool) -> RunRx {
+    private static func prescription(
+        _ block: RunBlock, experience: ExperienceLevel, lowImpact: Bool, gentle: Bool = false
+    ) -> RunRx {
         let advanced = experience == .advanced || experience == .elite
         let elite = experience == .elite
+        let steadyNote = "Keep these steady and comfortable on a bike or rower: light resistance, pain no higher than 3 out of 10. Hard efforts come back once the injury has settled."
         switch block {
         case .intervals:
             let reps = elite ? 8 : (advanced ? 6 : 4)
+            if gentle {
+                return RunRx(sets: reps, reps: "4 min steady", rest: 90, note: steadyNote)
+            }
             return RunRx(sets: reps,
                          reps: lowImpact ? "4 min hard" : "1 km @ 5K pace",
                          rest: 90,
                          note: lowImpact ? "Running is off the table for your injury for now: match the effort on a bike or rower."
                                          : "Hyrox is 8 × 1 km. Hold an even pace; the last one should feel like the first.")
         case .compromised:
+            if gentle {
+                return RunRx(sets: advanced ? 5 : 4, reps: "3 min steady", rest: 60, note: steadyNote)
+            }
             return RunRx(sets: advanced ? 5 : 4,
                          reps: lowImpact ? "3 min hard" : "1 km @ race pace",
                          rest: 60,

@@ -178,6 +178,10 @@ class AppState {
             }
             // The contraindication rows on hand are specific to the injuries
             Task { [weak self] in await self?.refreshContraindications() }
+            // A programme is planned around the injuries; when they change
+            // (phase, severity, a new or resolved injury) so do the sessions
+            // not yet done. Returns at once when nothing it reads changed.
+            Task { [weak self] in await self?.replanProgramsIfInjuriesChanged() }
         }
     }
 
@@ -300,6 +304,98 @@ class AppState {
                 programs[i].currentWeek = week
             }
         }
+    }
+
+    // MARK: - Re-planning around injury changes
+
+    /// One line for Home after sessions were re-planned around an injury
+    /// change ("Left knee is now in the Return to Function phase…").
+    var programUpdateNotice: String?
+
+    @ObservationIgnored private var isReplanning = false
+    @ObservationIgnored private var replanRequestedAgain = false
+    /// True once the exercise catalog and the clinical tables a plan reads
+    /// (injuries, prehab, rehab, protocols) have all loaded from the server.
+    @ObservationIgnored private var clinicalCatalogsReady = false
+
+    /// Re-plans the sessions not yet done in every active programme when the
+    /// injuries it was planned around have changed: a new rehab phase after
+    /// a check-in or with time, a severity edit, a new injury, or one that
+    /// is no longer active. Sessions already done, logged loads and the
+    /// person's own notes are kept (see `ProgramReplanner`).
+    ///
+    /// Cheap to call: it compares a short signature and returns when nothing
+    /// changed. Called whenever the injuries change, when the app comes to
+    /// the foreground (phases also move with time) and once the catalogs
+    /// have loaded.
+    func replanProgramsIfInjuriesChanged() async {
+        // A plan from a half-loaded catalog would strip the sessions: wait
+        // until everything a plan reads is in (also keeps this off while offline)
+        guard clinicalCatalogsReady else { return }
+        if isReplanning {
+            replanRequestedAgain = true
+            return
+        }
+        isReplanning = true
+        defer { isReplanning = false }
+
+        repeat {
+            replanRequestedAgain = false
+            let signature = ProgramReplanner.signature(for: selectedInjuries)
+            let hasActiveInjury = selectedInjuries.contains(where: \.isActive)
+
+            for program in programs where program.isActive && program.isPlanned {
+                guard let planned = program.injurySignature else {
+                    // Planned before signatures existed: today is its baseline
+                    if let index = programs.firstIndex(where: { $0.id == program.id }) {
+                        programs[index].injurySignature = signature
+                    }
+                    continue
+                }
+                guard planned != signature else { continue }
+                // A rehab programme with nothing left to rehab has finished
+                // its job; rebuilding it around no injury would empty it
+                if program.goal.requiresActiveInjury && !hasActiveInjury { continue }
+
+                // The rule rows for the injuries as they are now
+                await refreshContraindications()
+
+                let builder = ProgramBuilderViewModel()
+                builder.configure(from: self)
+                // Pauses from pain reports and flare-ups are temporary: plan
+                // the full programme, then rest what the active flare-ups
+                // rest in the weeks they cover (below), as when one is reported
+                builder.suppressedExerciseIDs = []
+                builder.exclusionRule = nil
+                builder.experienceOverride = program.experienceLevel
+                let suggested = TrainingSchedule.suggested(for: program.experienceLevel)
+                builder.selectedDaysPerWeek = program.daysPerWeek ?? suggested.daysPerWeek
+                builder.selectedSessionMinutes = program.sessionMinutes ?? suggested.sessionMinutes
+                let fresh = await builder.buildProgram(
+                    exercises: allExercises,
+                    duration: program.lengthWeeks,
+                    goal: program.goal,
+                    injuries: selectedInjuries,
+                    programID: program.id
+                )
+
+                guard let index = programs.firstIndex(where: { $0.id == program.id }) else { continue }
+                let outcome = ProgramReplanner.merge(current: programs[index], fresh: fresh)
+                var updated = outcome.program
+                updated.injurySignature = signature
+                programs[index] = updated
+                guard !outcome.changedWorkouts.isEmpty else { continue }
+
+                print("[AppState] Re-planned \(outcome.changedWorkouts.count) upcoming workouts of '\(program.name)' after an injury change")
+                programUpdateNotice = ProgramReplanner.summary(before: planned, after: signature, injuries: selectedInjuries)
+                if let cloud = cloudUserID {
+                    for workout in outcome.changedWorkouts {
+                        try? await SupabaseService.upsertProgramWorkout(workout, userID: cloud)
+                    }
+                }
+                applyFlareGuardToPrograms()
+            }
+        } while replanRequestedAgain
     }
 
     func repairStaleSplitWorkouts() {
@@ -547,6 +643,12 @@ class AppState {
 
         updateFilteredExercises()
         print("AppState: filteredExercises count after load = \(filteredExercises.count)")
+
+        // Everything a plan is built from is on hand (not the offline seed,
+        // not a cached catalog with the clinical tables still missing)
+        clinicalCatalogsReady = exerciseLoadError == nil && !allExercises.isEmpty && !injuryCatalog.isEmpty
+            && !prehabCatalog.isEmpty && !rehabCatalog.isEmpty && !rehabProtocols.isEmpty
+        Task { [weak self] in await self?.replanProgramsIfInjuriesChanged() }
 
         // Clinical contraindications — fire-and-forget in the background.
         // Table may not exist yet; built-in rules cover the gap. Putting
@@ -1322,7 +1424,9 @@ class AppState {
                     exercise: log.workoutItem.exercise,
                     prescribedReps: log.workoutItem.reps,
                     completedSets: done,
-                    priorShortSessions: strengthProfile.shortSessionStreak(for: exerciseID)
+                    priorShortSessions: strengthProfile.shortSessionStreak(for: exerciseID),
+                    // Steps and wording in the person's own unit
+                    unit: weightUnit
                 ) {
                     decisions[exerciseID] = d
                     // The two-strike rule: a load drops only when the rep
@@ -1336,7 +1440,9 @@ class AppState {
                 for e in programs[pIdx].workouts[i].exercises.indices {
                     guard let d = decisions[programs[pIdx].workouts[i].exercises[e].exercise.id] else { continue }
                     programs[pIdx].workouts[i].exercises[e].prescribedWeightLbs = d.weight
-                    programs[pIdx].workouts[i].exercises[e].notes = d.note
+                    // Its own field: the injury advice and the person's own
+                    // note on this lift stay where they are
+                    programs[pIdx].workouts[i].exercises[e].loadNote = d.note
                     changed = true
                 }
                 if changed { touched.append(programs[pIdx].workouts[i]) }
@@ -1422,7 +1528,7 @@ class AppState {
                             programs[pIdx].workouts[nIdx].exercises[eIdx].prescribedWeightLbs = adapted.prescribedWeightLbs
                         }
                         if decisions[exId] == nil, let note = adapted.coachNote {
-                            programs[pIdx].workouts[nIdx].exercises[eIdx].notes = note
+                            programs[pIdx].workouts[nIdx].exercises[eIdx].loadNote = note
                         }
                     }
                 }

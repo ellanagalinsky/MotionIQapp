@@ -52,6 +52,15 @@ struct HomeView: View {
                             .padding(.top, 24)
                     }
 
+                    // Sessions were re-planned because an injury changed; say what and why
+                    if let notice = appState.programUpdateNotice {
+                        ProgramUpdateBanner(message: notice) {
+                            withAnimation(DesignSystem.Animation.quick) { appState.programUpdateNotice = nil }
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.top, 24)
+                    }
+
                     heroWorkoutSection
                         .padding(.horizontal, 24)
                         .padding(.top, 28)
