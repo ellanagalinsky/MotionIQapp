@@ -164,28 +164,30 @@ struct InjuryTypePickerSheet: View {
                 .padding(.top, 2)
                 .padding(.bottom, 20)
 
-            // Warning banner (shown when a serious type is selected)
-            if let type = selectedType, type.requiresPhysicianWarning {
-                physicianWarningBanner(type: type)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 16)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            } else if let type = selectedType, type.requiresNeurologicalWarning {
-                neurologicalWarningBanner
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 16)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+            // The choices scroll and Continue stays pinned below them. Laid
+            // out as one column the button fell off the bottom of the
+            // half-height sheet as soon as a type was picked.
+            ScrollView {
+                VStack(spacing: 8) {
+                    // Warning banner (shown when a serious type is selected)
+                    if let type = selectedType, type.requiresPhysicianWarning {
+                        physicianWarningBanner(type: type)
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
+                    } else if let type = selectedType, type.requiresNeurologicalWarning {
+                        neurologicalWarningBanner
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
+                    }
 
-            // Type options
-            VStack(spacing: 8) {
-                ForEach(InjuryType.allCases) { type in
-                    typeRow(type)
+                    ForEach(InjuryType.allCases) { type in
+                        typeRow(type)
+                    }
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
             }
-            .padding(.horizontal, 20)
 
-            // Continue button
             if let type = selectedType {
                 Button {
                     onSelect(type, type.suggestedCatalogId(for: bodyPart))
@@ -199,11 +201,10 @@ struct InjuryTypePickerSheet: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-
-            Spacer(minLength: 24)
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selectedType)
         .presentationDetents([.medium, .large])

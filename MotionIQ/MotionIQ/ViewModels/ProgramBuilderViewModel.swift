@@ -370,11 +370,19 @@ class ProgramBuilderViewModel {
             return items
         }
 
-        /// A whole rehab or mobility day: the diagnosis protocols first, then
-        /// the PT pipeline fills the rest of the session. Each call draws the
-        /// pool in its own fixed order, so sessions A, B and C differ from
-        /// each other and a rebuild gives the same three again.
+        /// A whole rehab or mobility day.
+        ///
+        /// - A rehab day opens with the diagnosis protocols, then the PT
+        ///   pipeline fills the rest of the session.
+        /// - A mobility day is range-of-motion work spread over the body
+        ///   (`MobilityPlanner`), the injured area first, and closes with a
+        ///   little gentle activation. Nothing loaded: it is a recovery day.
+        ///
+        /// Each call draws the pool in its own fixed order, so sessions A, B
+        /// and C differ from each other and a rebuild gives the same three
+        /// again.
         var therapeuticCalls: UInt64 = 0
+        var mobilityDaysBuilt = 0
         func therapeuticDay(_ day: DayPlan) -> [WorkoutExercise] {
             therapeuticCalls += 1
             let daySeed = seed &+ therapeuticCalls &* 0x9E37_79B9_7F4A_7C15
@@ -384,18 +392,56 @@ class ProgramBuilderViewModel {
             // protocol prescribes them for the phase, never as filler, and
             // never on a mobility day
             func isCalm(_ ex: Exercise) -> Bool { ex.exerciseType != "plyometric" && ex.impactLoad <= 4 }
-            let mainRows = exercises.filter { ex in
-                isMobility ? (ex.pattern == .mobility || ex.isPrehab) : (ex.isTherapeutic || ex.isIsometric)
-            }
-            let pool = safety.filter(Self.dedupedByName((mainRows + regionFilteredRehab).filter(isCalm)))
             let sessionSize = isMobility ? 5 : 6
             let rest = isMobility ? 30 : 60
-            // Protocols name whatever the PT prescribes for the phase, which
-            // by return-to-function includes loaded strength rows, so they
-            // are looked up in the whole catalog, not just the rehab rows
-            var items = isMobility ? [] : protocolItems(
-                for: activeInjuries, from: Self.dedupedByName(exercises + regionFilteredRehab), limit: 4, restSeconds: rest
-            )
+            var items: [WorkoutExercise] = []
+            var spareMobility: [Exercise] = []
+            let fillerRows: [Exercise]
+
+            if isMobility {
+                func ordered(_ rows: [Exercise]) -> [Exercise] {
+                    safety.filter(Self.stableOrder(Self.dedupedByName(rows.filter { MobilityPlanner.isMobility($0) && isCalm($0) }), seed: daySeed))
+                }
+                // Rows the catalog marks as prevention work suit anyone; the
+                // rehab catalog's rows for the injured regions add the
+                // clinical ones (knee extension range, nerve flossing). With
+                // no injury there is no region, and the rehab catalog would
+                // hand over every condition's rows.
+                let regional = activeInjuries.isEmpty ? [] : regionFilteredRehab
+                let choices = MobilityPlanner.pick(
+                    count: sessionSize,
+                    general: ordered(exercises.filter(\.isPrehab)),
+                    forInjury: ordered(regional),
+                    injuries: activeInjuries,
+                    rotation: mobilityDaysBuilt
+                )
+                mobilityDaysBuilt += 1
+                let share = max(0, sessionSize - day.prehabRows)
+                for exercise in choices.prefix(share) {
+                    items.append(WorkoutExercise(
+                        exercise: exercise,
+                        sets: exercise.defaultSets ?? 2,
+                        reps: exercise.defaultReps.map(WorkoutGenerator.normalizeReps) ?? "30 sec each side",
+                        restSeconds: rest,
+                        order: items.count
+                    ))
+                }
+                spareMobility = Array(choices.dropFirst(share))
+                // The rest of the day: gentle activation only
+                fillerRows = (exercises.filter(\.isPrehab) + regional)
+                    .filter { !MobilityPlanner.isMobility($0) && $0.jointLoadTier == 1 }
+            } else {
+                // Protocols name whatever the PT prescribes for the phase,
+                // which by return-to-function includes loaded strength rows,
+                // so they are looked up in the whole catalog, not just the
+                // rehab rows
+                items = protocolItems(
+                    for: activeInjuries, from: Self.dedupedByName(exercises + regionFilteredRehab), limit: 4, restSeconds: rest
+                )
+                fillerRows = exercises.filter { $0.isTherapeutic || $0.isIsometric } + regionFilteredRehab
+            }
+
+            let pool = safety.filter(Self.dedupedByName(fillerRows.filter(isCalm)))
             // By name: the rehab catalog holds its own copy of some rows
             let taken = Set(items.map { $0.exercise.name.lowercased() })
             let generated = generator.generateWorkout(
@@ -412,9 +458,17 @@ class ProgramBuilderViewModel {
             // A short session takes fewer rows rather than running over.
             // Three is the floor: a rehab day is never emptied.
             let cap = schedule.sessionMinutes + 5
-            for item in generated where items.count < sessionSize {
-                let row = WorkoutExercise(exercise: item.exercise, sets: item.sets, reps: item.reps,
-                                          restSeconds: rest, notes: nil, order: items.count)
+            var fill = generated.map {
+                WorkoutExercise(exercise: $0.exercise, sets: $0.sets, reps: $0.reps, restSeconds: rest, notes: nil, order: 0)
+            }
+            // A mobility day short of activation rows takes more range of motion
+            fill += spareMobility.map {
+                WorkoutExercise(exercise: $0, sets: $0.defaultSets ?? 2,
+                                reps: $0.defaultReps.map(WorkoutGenerator.normalizeReps) ?? "30 sec each side",
+                                restSeconds: rest, order: 0)
+            }
+            for var row in fill where items.count < sessionSize {
+                row.order = items.count
                 if items.count >= 3 && WorkoutEngine.estimateDuration(exercises: items + [row]) > cap { continue }
                 items.append(row)
             }

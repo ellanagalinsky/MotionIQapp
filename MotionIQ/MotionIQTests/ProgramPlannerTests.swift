@@ -737,6 +737,417 @@ struct ProgramPlannerTests {
         #expect(profile.record(for: exercise)?.totalSessions == 1)
     }
 
+    // MARK: The open issues (2026-11-13)
+
+    @Test("When an injury started sets its phase from the first plan")
+    func onsetSetsThePhase() {
+        func knee(_ onset: InjuryOnset, pain: Int = 2) -> Injury {
+            Injury(name: "Knee pain", bodyPart: .kneeLeft, side: .left, severity: .mild,
+                   dateReported: onset.date(), painScore: pain)
+        }
+        // The four answers are cut where the phase engine cuts
+        #expect(knee(.lastTwoWeeks).currentPhase == .acute)
+        #expect(knee(.twoToSixWeeks).currentPhase == .subacute)
+        #expect(knee(.sixWeeksToThreeMonths).currentPhase == .returnToFunction)
+        #expect(knee(.overThreeMonths).currentPhase == .returnToFunction)
+        // Pain still counts: an old injury that hurts a lot is treated as acute
+        #expect(knee(.overThreeMonths, pain: 8).currentPhase == .acute)
+        #expect(knee(.overThreeMonths, pain: 4).currentPhase == .subacute)
+
+        // The answer reads back from the date it set, and keeps doing so as the injury ages
+        for onset in InjuryOnset.allCases {
+            #expect(knee(onset).onset == onset)
+        }
+        #expect(InjuryOnset(started: Date().addingTimeInterval(-13 * 86_400)) == .lastTwoWeeks)
+        #expect(InjuryOnset(started: Date().addingTimeInterval(-15 * 86_400)) == .twoToSixWeeks)
+        #expect(InjuryOnset(started: Date().addingTimeInterval(-43 * 86_400)) == .sixWeeksToThreeMonths)
+        #expect(InjuryOnset(started: Date().addingTimeInterval(-400 * 86_400)) == .overThreeMonths)
+
+        // A sore knee of long standing is no longer gated like a fresh one:
+        // a mild injury is held one step stricter only while it is acute
+        #expect(InjurySafetyEngine.gatingSeverity(for: knee(.lastTwoWeeks)) == .moderate)
+        #expect(InjurySafetyEngine.gatingSeverity(for: knee(.overThreeMonths)) == .mild)
+        let squat = Self.catalog.first { $0.name == "Back Squat" }!
+        #expect(!engine(for: [knee(.lastTwoWeeks)]).isUsable(squat))
+        #expect(engine(for: [knee(.overThreeMonths)]).isUsable(squat))
+    }
+
+    @Test("A saved injury carries its start date and phase to the server")
+    func injuryRowCarriesThePhase() {
+        let injury = Injury(name: "ACL Sprain / Tear", bodyPart: .kneeLeft, side: .left, severity: .moderate,
+                            notes: "twisted it skiing", dateReported: InjuryOnset.twoToSixWeeks.date(),
+                            painScore: 3, catalogId: "KNEE_ACL")
+        let row = SupabaseService.userInjuryRow(injury, userID: "user-1")
+        #expect(row[UserInjuryColumns.rehabPhase] as? String == "subacute")
+        #expect(row[UserInjuryColumns.catalogId] as? String == "KNEE_ACL")
+        #expect(row[UserInjuryColumns.notes] as? String == "twisted it skiing")
+        #expect(row[UserInjuryColumns.phaseEnteredAt] == nil)
+        let reported = ISO8601DateFormatter().date(from: row[UserInjuryColumns.dateReported] as? String ?? "")
+        #expect(abs((reported ?? .distantPast).timeIntervalSince(injury.dateReported)) < 1)
+
+        // A diagnosis or a note that was cleared is sent as null, not left out
+        var cleared = injury
+        cleared.catalogId = nil
+        cleared.notes = nil
+        let clearedRow = SupabaseService.userInjuryRow(cleared, userID: "user-1")
+        #expect(clearedRow[UserInjuryColumns.catalogId] is NSNull)
+        #expect(clearedRow[UserInjuryColumns.notes] is NSNull)
+
+        // A phase the person moved the injury into restarts the server's count
+        var advanced = injury
+        advanced.phaseOverride = .returnToFunction
+        let advancedRow = SupabaseService.userInjuryRow(advanced, userID: "user-1", phaseEntered: true)
+        #expect(advancedRow[UserInjuryColumns.rehabPhase] as? String == "return_to_function")
+        #expect(advancedRow[UserInjuryColumns.phaseEnteredAt] is String)
+
+        // A change that does not touch the phase leaves the phase to the
+        // server, whose rehab rules own it once the injury is saved
+        let quiet = SupabaseService.userInjuryRow(injury, userID: "user-1", sendPhase: false)
+        #expect(quiet[UserInjuryColumns.rehabPhase] == nil && quiet[UserInjuryColumns.phaseEnteredAt] == nil)
+        // An account's injury holds the phase it starts in; a guest's keeps following age and pain
+        let held = AppState.withPhaseHeld(injury)
+        #expect(held.phaseOverride == .subacute && injury.phaseOverride == nil)
+        var older = held
+        older.dateReported = InjuryOnset.overThreeMonths.date()
+        older.painScore = 1
+        #expect(older.currentPhase == .subacute, "a held phase moved on its own")
+        #expect(AppState.withPhaseHeld(advanced).phaseOverride == .returnToFunction)
+
+        // "Both sides" goes out in the table's own word and comes back as ours
+        var twoSided = injury
+        twoSided.side = .both
+        #expect(SupabaseService.userInjuryRow(twoSided, userID: "user-1")[UserInjuryColumns.side] as? String == "bilateral")
+        #expect(row[UserInjuryColumns.side] as? String == "left")
+        #expect(SupabaseService.side(fromServer: "bilateral") == .both && SupabaseService.side(fromServer: "left") == .left)
+        #expect(SupabaseService.side(fromServer: "nonsense") == .center)
+
+        // The row is valid JSON as it stands
+        #expect(JSONSerialization.isValidJSONObject(clearedRow) && JSONSerialization.isValidJSONObject(advancedRow))
+    }
+
+    @Test("A programme reads back from its saved form exactly, and one bad row does not hide the rest")
+    func programPayloadRoundTrip() async throws {
+        let s = Scenario(goal: .strength, days: 4, level: .intermediate, injuries: [Self.moderateKnee])
+        var program = await build(s)
+        // What a person does to a programme after it is built
+        program.isActive = true
+        program.startedAt = Date()
+        program.currentWeek = 2
+        program.workouts[0].isCompleted = true
+        program.workouts[0].completedAt = Date()
+        program.workouts[1].exercises[4].prescribedWeightLbs = 137.78875
+        program.workouts[1].exercises[4].loadNote = "Up from 60 kg"
+        program.workouts[1].exercises[4].notes = "use straps"
+
+        // Saved and read once, the programme is the stored form; from then on it never changes
+        let stored = try ProgramStore.decoder.decode(Program.self, from: ProgramStore.encoder.encode(program))
+        let again = try ProgramStore.decoder.decode(Program.self, from: ProgramStore.encoder.encode(stored))
+        #expect(stored == again)
+        #expect(stored.id == program.id && stored.currentWeek == 2 && stored.isActive)
+        #expect(stored.injurySignature == program.injurySignature && stored.plannerVersion == program.plannerVersion)
+        #expect(stored.workouts.count == program.workouts.count)
+        #expect(stored.workouts[0].isCompleted && stored.workouts[0].completedAt != nil)
+        #expect(stored.workouts[1].exercises[4].prescribedWeightLbs == 137.78875)
+        #expect(stored.workouts[1].exercises[4].loadNote == "Up from 60 kg" && stored.workouts[1].exercises[4].notes == "use straps")
+        #expect(stored.workouts.flatMap(\.exercises).map(\.coachNote) == program.workouts.flatMap(\.exercises).map(\.coachNote))
+
+        // The server's rows: { program_id, payload, … }. A payload that no
+        // longer reads is skipped, the others still load
+        let payload = try JSONSerialization.jsonObject(with: ProgramStore.encoder.encode(stored))
+        let rows: [[String: Any]] = [
+            ["program_id": stored.id.uuidString, "payload": payload, "is_active": true],
+            ["program_id": "broken", "payload": ["name": "half a programme"], "is_active": true],
+            ["program_id": "empty", "payload": NSNull(), "is_active": false],
+        ]
+        let read = try SupabaseService.decodePrograms(fromRows: JSONSerialization.data(withJSONObject: rows))
+        #expect(read.count == 1 && read.first == stored)
+    }
+
+    @Test("The device's and the server's programmes are reconciled without losing either side's work")
+    func programReconcile() {
+        func program(_ name: String, week: Int = 1, id: UUID = UUID()) -> Program {
+            Program(id: id, name: name, currentWeek: week, createdAt: Date(timeIntervalSince1970: 1_700_000_000))
+        }
+        let a = program("A"), b = program("B"), c = program("C")
+        var aAhead = a
+        aAhead.currentWeek = 3
+
+        // Nothing owed: the server's copies win, in the server's order
+        var plan = ProgramSync.reconcile(local: [aAhead, b], unsent: [], deletes: [], remote: [b, a])
+        #expect(plan.programs == [b, a] && plan.send.isEmpty && plan.delete.isEmpty)
+
+        // Unsent changes on the device beat the server's older copy and are sent
+        plan = ProgramSync.reconcile(local: [aAhead, b], unsent: [a.id], deletes: [], remote: [b, a])
+        #expect(plan.programs == [b, aAhead] && plan.send == [a.id])
+
+        // Built on the device and never sent: kept, first, and sent
+        plan = ProgramSync.reconcile(local: [c, a], unsent: [c.id], deletes: [], remote: [a])
+        #expect(plan.programs == [c, a] && plan.send == [c.id])
+
+        // On the device, not owed, gone from the server: deleted elsewhere
+        plan = ProgramSync.reconcile(local: [c, a], unsent: [], deletes: [], remote: [a])
+        #expect(plan.programs == [a] && plan.send.isEmpty)
+
+        // Deleted on the device while offline: stays deleted, and the delete is still owed
+        plan = ProgramSync.reconcile(local: [a], unsent: [], deletes: [b.id], remote: [b, a])
+        #expect(plan.programs == [a] && plan.delete == [b.id])
+
+        // New on another device: appears here
+        plan = ProgramSync.reconcile(local: [a], unsent: [], deletes: [], remote: [c, a])
+        #expect(plan.programs == [c, a])
+
+        // First launch after this update, or a new phone: whatever the server has
+        plan = ProgramSync.reconcile(local: [], unsent: [], deletes: [], remote: [b, a])
+        #expect(plan.programs == [b, a] && plan.send.isEmpty)
+
+        // Offline since it was built: the server has nothing, the device keeps everything it owes
+        plan = ProgramSync.reconcile(local: [b, a], unsent: [a.id, b.id], deletes: [], remote: [])
+        #expect(plan.programs == [b, a] && plan.send == [a.id, b.id])
+    }
+
+    @Test("Programmes survive on the device: what is owed is remembered across launches")
+    func programStore() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("miq-store-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ProgramStore(userID: "USER-ONE", root: root)
+        #expect(store.load().programs.isEmpty && store.load().state == ProgramStore.State())
+
+        let s = Scenario(goal: .strength, days: 3, level: .beginner, injuries: [], length: .fourWeeks)
+        let first = await build(s), second = await build(s)
+        store.save(first)
+        store.save(second)
+        store.save(ProgramStore.State(order: [second.id, first.id], unsent: [first.id], deletes: [UUID()]))
+
+        // A new launch reads the same programmes, in order, with what is owed
+        let reopened = ProgramStore(userID: "user-one", root: root).load()
+        #expect(reopened.programs.map(\.id) == [second.id, first.id])
+        #expect(reopened.programs.map(\.workouts.count) == [second.workouts.count, first.workouts.count])
+        #expect(reopened.state.unsent == [first.id] && reopened.state.deletes.count == 1)
+
+        // Another account on the same phone sees none of it
+        #expect(ProgramStore(userID: "user-two", root: root).load().programs.isEmpty)
+
+        // A deleted programme is gone; signing out with nothing owed leaves nothing behind
+        store.remove(first.id)
+        #expect(store.load().programs.map(\.id) == [second.id])
+        store.removeAll()
+        #expect(store.load().programs.isEmpty && !FileManager.default.fileExists(atPath: store.directory.path))
+    }
+
+    /// A stand-in for the server: holds what was saved and can be taken offline.
+    final class FakeProgramServer {
+        var rows: [UUID: Program] = [:]
+        var order: [UUID] = []
+        var online = true
+        var saves = 0, deletes = 0
+        struct Offline: Error {}
+
+        var backend: ProgramBackend {
+            ProgramBackend(
+                fetch: { [self] _ in
+                    guard online else { throw Offline() }
+                    return order.compactMap { rows[$0] }
+                },
+                save: { [self] program, _ in
+                    guard online else { throw Offline() }
+                    saves += 1
+                    if rows[program.id] == nil { order.insert(program.id, at: 0) }
+                    // What the server holds is the stored form
+                    rows[program.id] = try ProgramStore.decoder.decode(Program.self, from: ProgramStore.encoder.encode(program))
+                },
+                delete: { [self] id, _ in
+                    guard online else { throw Offline() }
+                    deletes += 1
+                    rows[id] = nil
+                    order.removeAll { $0 == id }
+                }
+            )
+        }
+    }
+
+    @Test("A signed-in person's programme survives a relaunch: completions, loads and deletes, with and without a connection")
+    func signedInProgrammesPersist() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("miq-sync-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let server = FakeProgramServer()
+        let account = User(id: UUID(), name: "Test", email: "test@example.com", equipment: Self.fullGym)
+        let accountID = account.id.uuidString
+
+        // The app keeps who is signed in on the device. Put back whoever was
+        // there when the test is over, whatever happens in between.
+        let original = AppState()
+        let (wasGuest, hadUser) = (original.isGuest, original.currentUser)
+        defer {
+            let restore = AppState()
+            restore.isGuest = wasGuest
+            restore.currentUser = hadUser
+        }
+
+        /// The app as it is after a launch, signed in to `account`.
+        func launch() async -> AppState {
+            let app = AppState()
+            app.programBackend = server.backend
+            app.programStoreRoot = root
+            app.isGuest = false
+            app.currentUser = account
+            await app.loadPrograms()
+            return app
+        }
+
+        let s = Scenario(goal: .strength, days: 3, level: .beginner, injuries: [], length: .fourWeeks)
+        let built = await build(s)
+
+        // 1. Build a programme: it reaches the server
+        var app = await launch()
+        #expect(app.cloudUserID == accountID && app.programs.isEmpty)
+        app.addProgram(built)
+        await app.syncProgramsNow()
+        #expect(server.rows[built.id] != nil && server.saves == 1)
+        #expect(server.rows[built.id]?.isActive == true)
+
+        // 2. Finish a workout with a logged load: saved again, and still there after a relaunch
+        app.programs[0].workouts[0].isCompleted = true
+        app.programs[0].workouts[0].completedAt = Date()
+        app.programs[0].workouts[1].exercises[0].prescribedWeightLbs = 137.78875
+        app.programs[0].workouts[1].exercises[0].loadNote = "Up from 60 kg"
+        app.programs[0].currentWeek = 2
+        await app.syncProgramsNow()
+        #expect(server.saves == 2)
+        #expect(server.rows[built.id]?.workouts[0].isCompleted == true && server.rows[built.id]?.currentWeek == 2)
+
+        app = await launch()
+        #expect(app.programs.count == 1)
+        #expect(app.programs.first?.workouts[0].isCompleted == true)
+        #expect(app.programs.first?.workouts[1].exercises[0].prescribedWeightLbs == 137.78875)
+        #expect(app.programs.first?.workouts[1].exercises[0].loadNote == "Up from 60 kg")
+        #expect(app.programs.first?.currentWeek == 2)
+        // Nothing changed, so nothing is sent
+        await app.syncProgramsNow()
+        #expect(server.saves == 2, "a relaunch with nothing new sent \(server.saves - 2) save(s)")
+
+        // 3. No connection in the gym: the workout is kept on the device and sent later
+        server.online = false
+        app.programs[0].workouts[1].isCompleted = true
+        await app.syncProgramsNow()
+        #expect(server.rows[built.id]?.workouts[1].isCompleted == false, "saved while offline")
+
+        app = await launch()            // relaunch, still offline: the device's copy is shown
+        #expect(app.programs.first?.workouts[1].isCompleted == true, "the offline workout was lost on relaunch")
+
+        server.online = true
+        app = await launch()            // relaunch online: the server's older copy must not win
+        #expect(app.programs.first?.workouts[1].isCompleted == true, "the server's stale copy replaced the device's")
+        await app.syncProgramsNow()
+        #expect(server.rows[built.id]?.workouts[1].isCompleted == true, "the offline workout never reached the server")
+
+        // 4. Cancel, add a second programme, delete the first
+        app.programs[0].isActive = false
+        await app.syncProgramsNow()
+        #expect(server.rows[built.id]?.isActive == false)
+        let second = await build(s)
+        app.addProgram(second)
+        await app.syncProgramsNow()
+        #expect(server.rows.count == 2 && app.programs.map(\.id) == [second.id, built.id])
+
+        app.deleteProgram(built)
+        await app.syncProgramsNow()
+        #expect(server.rows[built.id] == nil && server.deletes == 1)
+        app = await launch()
+        #expect(app.programs.map(\.id) == [second.id], "a deleted programme came back")
+
+        // 5. Deleted with no connection: stays deleted, and the server is told when it can be
+        server.online = false
+        app.deleteProgram(second)
+        await app.syncProgramsNow()
+        #expect(app.programs.isEmpty && server.rows[second.id] != nil)
+        server.online = true
+        app = await launch()
+        #expect(app.programs.isEmpty, "a programme deleted offline came back from the server")
+        await app.syncProgramsNow()
+        #expect(server.rows.isEmpty)
+
+        // 6. Signing out with work the server has not seen: it goes out with the
+        //    sign-out, and nothing of the account stays on the phone
+        let third = await build(s)
+        await ProgramHandover(userID: accountID, programs: [third], owed: [third], deletes: [],
+                              backend: server.backend, root: root).settle()
+        #expect(server.rows[third.id] != nil, "a programme built just before signing out was not saved")
+        #expect(ProgramStore(userID: accountID, root: root).load().programs.isEmpty)
+
+        // 7. Signing out with no connection: the device keeps what is owed,
+        //    and the next sign-in to the account sends it
+        server.online = false
+        let fourth = await build(s)
+        await ProgramHandover(userID: accountID, programs: [fourth, third], owed: [fourth], deletes: [],
+                              backend: server.backend, root: root).settle()
+        let kept = ProgramStore(userID: accountID, root: root).load()
+        #expect(kept.programs.map(\.id) == [fourth.id, third.id] && kept.state.unsent == [fourth.id])
+        server.online = true
+        app = await launch()
+        #expect(app.programs.map(\.id) == [fourth.id, third.id])
+        await app.syncProgramsNow()
+        #expect(server.rows[fourth.id] != nil && server.rows.count == 2)
+
+        // 8. A guest's programmes are never written anywhere
+        let guest = AppState()
+        guest.programBackend = server.backend
+        guest.programStoreRoot = root
+        guest.isGuest = true
+        guest.currentUser = User(id: UUID(), name: "Guest", equipment: Self.fullGym)
+        let before = server.saves
+        guest.addProgram(await build(s))
+        await guest.syncProgramsNow()
+        #expect(server.saves == before && guest.cloudUserID == nil && guest.programs.count == 1)
+    }
+
+    @Test("A mobility day is range-of-motion work spread over the body, with nothing loaded")
+    func mobilityDays() async {
+        func mobilityDays(_ program: Program) -> [Workout] {
+            program.workouts.filter { $0.weekNumber == 1 && $0.name.contains("Mobility") }
+        }
+        func check(_ program: Program, label: String, share: Int) -> [[String]] {
+            let days = mobilityDays(program)
+            #expect(!days.isEmpty, "\(label): no mobility day")
+            for day in days {
+                let names = day.exercises.map(\.exercise.name)
+                let mobility = day.exercises.map(\.exercise).filter(MobilityPlanner.isMobility)
+                #expect(mobility.count >= share, "\(label) '\(day.name)': \(mobility.count) range-of-motion rows of \(names)")
+                // One row per area until the areas run out
+                let areas = mobility.compactMap { MobilityPlanner.area(of: $0) }
+                #expect(Set(areas).count >= min(share, 3), "\(label) '\(day.name)' works only \(Set(areas)): \(names)")
+                // Nothing loaded, nothing explosive
+                for item in day.exercises {
+                    #expect(item.exercise.jointLoadTier == 1, "\(label) '\(day.name)' holds loaded \(item.exercise.name)")
+                    #expect(item.exercise.exerciseType != "plyometric" && item.exercise.impactLoad <= 4)
+                }
+                #expect(day.estimatedDuration <= 35, "\(label) '\(day.name)' is \(day.estimatedDuration) min")
+            }
+            return days.map { $0.exercises.map(\.exercise.name) }
+        }
+
+        // A knee: its own range-of-motion work is there, and no other condition's
+        let knee = await build(Scenario(goal: .rehabilitation, days: 4, level: .intermediate, injuries: [Self.moderateKnee]))
+        let kneeDays = check(knee, label: "knee", share: 4)
+        #expect(kneeDays.count == 2 && kneeDays[0] != kneeDays[1], "both mobility days are the same: \(kneeDays)")
+        let kneeRows = mobilityDays(knee).flatMap(\.exercises).map(\.exercise)
+        let strangers = kneeRows.filter { MobilityPlanner.isMobility($0) && MobilityPlanner.isClinicalOnly($0) && MobilityPlanner.area(of: $0) != .legs }
+        #expect(strangers.isEmpty, "another condition's rehab on a knee's mobility day: \(strangers.map(\.name))")
+
+        // No injury (the calisthenics week's own mobility day): general work only
+        let healthy = await build(Scenario(goal: .calisthenics, days: 5, level: .intermediate, injuries: []))
+        _ = check(healthy, label: "no injury", share: 3)
+        let clinical = mobilityDays(healthy).flatMap(\.exercises).map(\.exercise).filter(MobilityPlanner.isClinicalOnly)
+        #expect(clinical.isEmpty, "clinical rehab rows with no injury: \(clinical.map(\.name))")
+
+        // The areas read sensibly from the catalog
+        func area(_ name: String) -> MobilityPlanner.Area? { MobilityPlanner.area(of: Self.catalog.first { $0.name == name }!) }
+        #expect(area("90-90 Hip Stretch") == .hips && area("Open Book Rotation") == .thoracic)
+        #expect(area("Knee To Wall Dorsiflexion Mobilization") == .ankles && area("Soleus Stretch (Knee Bent)") == .ankles)
+        #expect(area("Sciatic Nerve Flossing") == .lowerBack && area("Median Nerve Flossing") == .neck)
+        #expect(area("Half Kneeling Thoracic Rotation") == .thoracic && area("Supine Knee Extension ROM") == .legs)
+        #expect(area("Doorway Pec Stretch") == .shoulders && area("Quadruped Wrist Rocking") == .arms)
+    }
+
     // MARK: Helpers
 
     private func leadingNumber(_ text: String) -> Int {

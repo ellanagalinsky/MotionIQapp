@@ -19,7 +19,7 @@ import SwiftUI
 //   BodyRegionPaths     — Normalized path geometry for body regions
 //   BodyRegionShape     — SwiftUI Shape wrapper for region paths
 //   HumanBodyShape      — Silhouette shapes (Front/Back)
-//   InjuryDetailSheet   — Modal for adding/editing injuries
+//   (injuries are added and changed in InjuryEntrySheet, Views/Onboarding/InjuriesStepView.swift)
 //   InjurySelectorView  — 3D rotating injury selector (legacy)
 //   RegionDetailPanel   — Detail panel showing region exercises and injuries
 

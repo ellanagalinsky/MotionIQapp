@@ -28,21 +28,10 @@ struct ProfileView: View {
                                 editingInjury = injury
                             },
                             onRemove: { injury in
-                                appState.currentUser?.injuries.removeAll { $0.id == injury.id }
-                                appState.selectedInjuries.removeAll { $0.id == injury.id }
+                                appState.removeInjury(injury)
                             },
                             onCheckIn: { updated in
-                                appState.selectedInjuries = appState.selectedInjuries.map {
-                                    $0.id == updated.id ? updated : $0
-                                }
-                                // Read, then write. Assigning through the optional
-                                // chain while the right-hand side reads the same
-                                // property is an overlapping access, and the app
-                                // stopped on it every time a check-in was saved.
-                                if var user = appState.currentUser {
-                                    user.injuries = user.injuries.map { $0.id == updated.id ? updated : $0 }
-                                    appState.currentUser = user
-                                }
+                                appState.saveInjury(updated)
                             }
                         )
 
@@ -70,14 +59,16 @@ struct ProfileView: View {
         .navigationDestination(for: Exercise.self) { exercise in
             ExerciseDetailView(exercise: exercise)
         }
-        .onChange(of: editingInjury) { _, newInjury in
-            // Replace the sheet with the root-level draggable overlay.
-            // When editingInjury is set, open the floating panel at the
-            // MainTabView root so it can be dragged anywhere on screen.
-            if let injury = newInjury {
-                appState.injuryPanelBodyPart = injury.bodyPart
-                editingInjury = nil
-            }
+        .sheet(item: $editingInjury) { injury in
+            InjuryEntrySheet(
+                bodyPart: injury.bodyPart,
+                side: injury.side,
+                existing: injury,
+                onSave: { appState.saveInjury($0) },
+                onRemove: { appState.removeInjury(injury) }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
         // A confirmation link can finish the account from outside the sheet
         .onChange(of: appState.isGuest) { _, isGuest in

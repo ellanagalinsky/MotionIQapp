@@ -242,6 +242,8 @@ enum UserInjuryColumns {
     static let isActive     = "is_active"
     static let dateReported = "date_reported"
     static let symptoms     = "symptoms"
+    static let rehabPhase   = "rehab_phase"
+    static let phaseEnteredAt = "phase_entered_at"
 }
 
 // MARK: - user_checkins columns

@@ -117,27 +117,32 @@ struct DayPlan: Hashable {
     let slots: [ExerciseSlot]
     /// Open with activation and rehab work for injuries that affect the day.
     let rehabBlock: Bool
+    /// On a mobility day, how many of its five rows are gentle activation
+    /// rather than range-of-motion work. One for a recovery day; two for the
+    /// day that is named for prehab as well.
+    let prehabRows: Int
 
     init(_ dayOfWeek: Int, _ name: String, kind: DayKind = .strength, focus: SplitFocus = .general,
-         slots: [ExerciseSlot] = [], rehabBlock: Bool = false) {
+         slots: [ExerciseSlot] = [], rehabBlock: Bool = false, prehabRows: Int = 1) {
         self.dayOfWeek = dayOfWeek
         self.name = name
         self.kind = kind
         self.focus = focus
         self.slots = slots
         self.rehabBlock = rehabBlock
+        self.prehabRows = prehabRows
     }
 
     func renamed(_ name: String) -> DayPlan {
-        DayPlan(dayOfWeek, name, kind: kind, focus: focus, slots: slots, rehabBlock: rehabBlock)
+        DayPlan(dayOfWeek, name, kind: kind, focus: focus, slots: slots, rehabBlock: rehabBlock, prehabRows: prehabRows)
     }
 
     func on(_ dayOfWeek: Int) -> DayPlan {
-        DayPlan(dayOfWeek, name, kind: kind, focus: focus, slots: slots, rehabBlock: rehabBlock)
+        DayPlan(dayOfWeek, name, kind: kind, focus: focus, slots: slots, rehabBlock: rehabBlock, prehabRows: prehabRows)
     }
 
     func withRehabBlock(_ on: Bool) -> DayPlan {
-        DayPlan(dayOfWeek, name, kind: kind, focus: focus, slots: slots, rehabBlock: on)
+        DayPlan(dayOfWeek, name, kind: kind, focus: focus, slots: slots, rehabBlock: on, prehabRows: prehabRows)
     }
 
     /// Drops the last `n` accessory slots: hybrid days spend their opening
@@ -149,7 +154,7 @@ struct DayPlan: Hashable {
             kept.remove(at: index)
             removed += 1
         }
-        return DayPlan(dayOfWeek, name, kind: kind, focus: focus, slots: kept, rehabBlock: rehabBlock)
+        return DayPlan(dayOfWeek, name, kind: kind, focus: focus, slots: kept, rehabBlock: rehabBlock, prehabRows: prehabRows)
     }
 }
 
@@ -411,7 +416,7 @@ enum ProgramTemplates {
         let lowerCore = DayPlan(4, "Lower & Core Skill", kind: .skill, focus: .lowerBody, slots: [
             .p(.skillLower), .s(.skillLower), .s(.hinge), .a(.skillCore), .a(.core)
         ])
-        let mobility = DayPlan(6, "Mobility & Prehab", kind: .mobility, focus: .mobility)
+        let mobility = DayPlan(6, "Mobility & Prehab", kind: .mobility, focus: .mobility, prehabRows: 2)
 
         let plans: [DayPlan]
         switch days {

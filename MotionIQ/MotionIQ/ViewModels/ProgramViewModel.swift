@@ -58,9 +58,10 @@ class ProgramViewModel {
         appState?.addProgram(program)
     }
 
-    /// Permanently removes a program from the user's library.
+    /// Permanently removes a program from the user's library, on the
+    /// server as well for a signed-in person.
     func deleteProgram(_ program: Program) {
-        programs.removeAll { $0.id == program.id }
+        appState?.deleteProgram(program)
     }
 
     /// Marks a program as cancelled — keeps it in history (inactive)

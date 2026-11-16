@@ -105,9 +105,9 @@ struct BodySelectionView: View {
                 bodyPart: part,
                 onSelect: { injuryType, catalogId in
                     typePickerBodyPart = nil
-                    // Slight delay so the picker sheet can dismiss before
-                    // the floating detail panel appears.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    // The picker sheet has to be gone before the injury
+                    // sheet can be presented.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
                         appState.pendingInjuryCatalogId = catalogId
                         appState.injuryPanelBodyPart = part
                     }

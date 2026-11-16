@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// A selected muscle paired with its body side.
 /// Two selections with the same muscle but different sides are distinct.
@@ -208,11 +211,10 @@ class AppState {
     // against the already-mutated array which would always show no removals.
     private var oldInjuriesSnapshot: [Injury] = []
 
-    // MARK: - Floating Injury Panel (app-root overlay)
+    // MARK: - Injury sheet (presented from the app root)
 
-    /// When non-nil, the floating injury panel is shown overlaid at the
-    /// MainTabView root — it can be dragged anywhere on the app screen,
-    /// not just within the body map tab.
+    /// When non-nil, `MainTabView` presents the injury sheet for this body
+    /// part. The Body tab sets it after a region is tapped.
     var injuryPanelBodyPart: BodyPart? = nil
 
     /// Side hint captured when the user taps a region (e.g. Right Pec).
@@ -221,15 +223,9 @@ class AppState {
     /// a single `BodyPart` (notably `.chest`).
     var injuryPanelBodySide: BodySide? = nil
 
-    /// Absolute screen position of the floating injury panel (its top-left
-    /// corner). Updated directly by the panel's drag gesture; the panel is
-    /// rendered using .position(), which guarantees free movement across
-    /// the full app window regardless of internal layout.
-    var injuryPanelPosition: CGPoint = CGPoint(x: 80, y: 80)
-
-    /// Catalog ID pre-selected by InjuryTypePickerSheet based on the chosen
-    /// injury type + body region. Consumed and cleared by InjuryDetailSheet
-    /// on appear so it can pre-fill the matching injury profile.
+    /// Catalog ID suggested by InjuryTypePickerSheet from the chosen injury
+    /// type and body region. The injury sheet starts on it; cleared when the
+    /// sheet closes.
     var pendingInjuryCatalogId: String? = nil
 
     /// The active training goal — drives workout generation style.
@@ -242,7 +238,13 @@ class AppState {
     // MARK: - Program Data
 
     /// User's saved programs. Managed via ProgramViewModel.
-    var programs: [Program] = []
+    ///
+    /// For a signed-in person every change is written to the device and
+    /// sent to the server a moment later (see "Saving programmes" below).
+    /// A guest's programmes live here and nowhere else.
+    var programs: [Program] = [] {
+        didSet { scheduleProgramSync() }
+    }
 
     /// Backing storage for `strengthProfile` — lives outside @Observable's
     /// macro transformation so it can be lazily set up on first access.
@@ -268,17 +270,188 @@ class AppState {
         var newProgram = program
         newProgram.isActive = activeCount < ProgramViewModel.maxActivePrograms
         if newProgram.isActive, newProgram.startedAt == nil { newProgram.startedAt = Date() }
+        // Saved for a signed-in person by the change itself (`programs.didSet`)
         programs.insert(newProgram, at: 0)
+    }
 
+    /// Removes a programme for good: from the device at once, from the
+    /// server as soon as it can be reached.
+    func deleteProgram(_ program: Program) {
+        if let userID = cloudUserID {
+            loadProgramStoreIfNeeded(userID)
+            pendingProgramDeletes.insert(program.id)
+            unsentProgramIDs.remove(program.id)
+            syncedPrograms[program.id] = nil
+            storedPrograms[program.id] = nil
+            ProgramStore(userID: userID, root: programStoreRoot).remove(program.id)
+        }
+        programs.removeAll { $0.id == program.id }
+    }
+
+    // MARK: - Saving programmes (signed-in accounts)
+    //
+    // `user_programs.payload` on the server is the copy the app reads back.
+    // It was written once, when a programme was created, so completed
+    // workouts, logged loads, re-plans and deletes were gone on the next
+    // launch. Now a change to `programs` is written to the device
+    // (`ProgramStore`) and upserted to the server half a second later, at
+    // once when the app is left, and again on the next launch if it could
+    // not be sent (no signal in the gym).
+
+    /// Where the server's copies are read and written. Supabase in the app;
+    /// the tests put a stand-in here to play out offline and relaunch.
+    @ObservationIgnored var programBackend = ProgramBackend.supabase
+    /// Where the device's copies are kept; nil is the app's own folder.
+    @ObservationIgnored var programStoreRoot: URL?
+
+    /// The account the fields below describe.
+    @ObservationIgnored private var programStoreUserID: String?
+    /// The server's copy of each programme, as far as this session knows.
+    @ObservationIgnored private var syncedPrograms: [UUID: Program] = [:]
+    /// True once the server's copies have been fetched this session.
+    @ObservationIgnored private var hasServerCopy = false
+    /// The device's copy of each programme.
+    @ObservationIgnored private var storedPrograms: [UUID: Program] = [:]
+    /// Programmes changed on this device that the server does not have yet.
+    @ObservationIgnored private var unsentProgramIDs: Set<UUID> = []
+    /// Deletes the server has not been told about yet.
+    @ObservationIgnored private var pendingProgramDeletes: Set<UUID> = []
+    /// The pause before a save (`scheduleProgramSync`).
+    @ObservationIgnored private var programSyncTask: Task<Void, Never>?
+    /// The save that is on its way, if one is.
+    @ObservationIgnored private var programSendTask: Task<Void, Never>?
+
+    /// Reads the device's copy for `userID` the first time it is needed (and
+    /// again after a change of account). Returns the programmes it read then,
+    /// nil when it was already loaded.
+    @discardableResult
+    private func loadProgramStoreIfNeeded(_ userID: String) -> [Program]? {
+        guard programStoreUserID != userID else { return nil }
+        programStoreUserID = userID
+        let cached = ProgramStore(userID: userID, root: programStoreRoot).load()
+        storedPrograms = Dictionary(cached.programs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        unsentProgramIDs = cached.state.unsent
+        pendingProgramDeletes = cached.state.deletes
+        syncedPrograms = [:]
+        hasServerCopy = false
+        return cached.programs
+    }
+
+    private func resetProgramSyncState() {
+        programSyncTask?.cancel()
+        programSyncTask = nil
+        programStoreUserID = nil
+        syncedPrograms = [:]
+        storedPrograms = [:]
+        unsentProgramIDs = []
+        pendingProgramDeletes = []
+        hasServerCopy = false
+    }
+
+    /// Programmes whose device copy is ahead of the server's: known to be
+    /// unsent, or different from the server's copy (from the device's copy
+    /// while the server's has not been fetched yet).
+    private func programsOwed() -> [Program] {
+        programs.filter { program in
+            if unsentProgramIDs.contains(program.id) { return true }
+            let baseline = hasServerCopy ? syncedPrograms[program.id] : storedPrograms[program.id]
+            return baseline != program
+        }
+    }
+
+    /// Saves shortly after a change. A burst of changes (finishing a workout
+    /// touches the programme several times) becomes one save.
+    private func scheduleProgramSync() {
+        guard cloudUserID != nil else { return }
+        programSyncTask?.cancel()
+        programSyncTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            // From here a new change starts its own timer instead of
+            // cancelling a save that is already on its way
+            self.programSyncTask = nil
+            await self.syncProgramsNow()
+        }
+    }
+
+    /// Writes changed programmes to the device, then sends them and any
+    /// deletes still owed to the server. Does nothing for a guest, and
+    /// nothing over the network when nothing is owed.
+    ///
+    /// One save at a time: a call made while another is on its way waits
+    /// for it, then sends whatever is still owed (usually nothing).
+    func syncProgramsNow() async {
+        let previous = programSendTask
+        let task = Task { [weak self] in
+            await previous?.value
+            await self?.sendOwedPrograms()
+        }
+        programSendTask = task
+        await task.value
+    }
+
+    private func sendOwedPrograms() async {
         guard let userID = cloudUserID else { return }
-        let programToSave = newProgram
-        Task {
+        loadProgramStoreIfNeeded(userID)
+        let store = ProgramStore(userID: userID, root: programStoreRoot)
+        let current = programs
+        let owed = programsOwed()
+
+        // The device's copy first: it is what survives a failed send
+        for program in current where storedPrograms[program.id] != program {
+            store.save(program)
+            storedPrograms[program.id] = program
+        }
+        let currentIDs = Set(current.map(\.id))
+        unsentProgramIDs.formUnion(owed.map(\.id))
+        unsentProgramIDs.formIntersection(currentIDs)
+        store.save(ProgramStore.State(order: current.map(\.id), unsent: unsentProgramIDs, deletes: pendingProgramDeletes))
+
+        for program in owed {
             do {
-                try await SupabaseService.saveUserProgram(programToSave, userID: userID)
+                try await programBackend.save(program, userID)
             } catch {
-                print("[AppState] Failed to persist program to Supabase: \(error)")
+                print("[AppState] Program '\(program.name)' not saved to the server yet: \(error)")
+                continue
+            }
+            // Signed out or switched account while the save was in the air
+            guard cloudUserID == userID else { return }
+            syncedPrograms[program.id] = program
+            // Changed again meanwhile: the newer version is still owed
+            if programs.first(where: { $0.id == program.id }) == program {
+                unsentProgramIDs.remove(program.id)
             }
         }
+        for id in Array(pendingProgramDeletes) {
+            do {
+                try await programBackend.delete(id, userID)
+            } catch {
+                print("[AppState] Program \(id) not deleted on the server yet: \(error)")
+                continue
+            }
+            guard cloudUserID == userID else { return }
+            pendingProgramDeletes.remove(id)
+        }
+        guard cloudUserID == userID else { return }
+        store.save(ProgramStore.State(order: programs.map(\.id), unsent: unsentProgramIDs, deletes: pendingProgramDeletes))
+    }
+
+    /// Saves now, without the usual pause. Called when the app is left,
+    /// which is when an unsent change is most at risk.
+    func flushProgramSync() {
+        guard cloudUserID != nil else { return }
+        programSyncTask?.cancel()
+        programSyncTask = nil
+        #if canImport(UIKit)
+        // Keeps the app running for the few seconds the save needs
+        let background = BackgroundTask(named: "Save programs")
+        Task {
+            await syncProgramsNow()
+            background.end()
+        }
+        #else
+        Task { await syncProgramsNow() }
+        #endif
     }
 
     /// Scans every workout in every program and removes exercises that
@@ -388,11 +561,6 @@ class AppState {
 
                 print("[AppState] Re-planned \(outcome.changedWorkouts.count) upcoming workouts of '\(program.name)' after an injury change")
                 programUpdateNotice = ProgramReplanner.summary(before: planned, after: signature, injuries: selectedInjuries)
-                if let cloud = cloudUserID {
-                    for workout in outcome.changedWorkouts {
-                        try? await SupabaseService.upsertProgramWorkout(workout, userID: cloud)
-                    }
-                }
                 applyFlareGuardToPrograms()
             }
         } while replanRequestedAgain
@@ -458,23 +626,50 @@ class AppState {
         }
         if selectedInjuries.isEmpty {
             syncInjuriesFromUser()
+            // Nothing on the device: the account may still have some
+            loadInjuriesFromSupabase()
         }
     }
 
     // MARK: - Load Programs from Supabase
 
-    /// Fetches the user's programs from Supabase and replaces the in-memory
-    /// array. Safe to call on every launch — always reflects the server state.
+    /// Brings a signed-in person's programmes up to date: the device's copy
+    /// is shown at once (it is all there is without a connection), then the
+    /// server's copies are fetched and the two are reconciled. A programme
+    /// with changes the server has not received keeps the device's version
+    /// and is sent; every other programme takes the server's. Safe to call
+    /// on every launch.
     func loadPrograms() async {
         guard let userID = cloudUserID else { return }
-        do {
-            let fetched = try await SupabaseService.fetchUserPrograms(userID: userID)
-            programs = fetched
+        if let cached = loadProgramStoreIfNeeded(userID), programs.isEmpty, !cached.isEmpty {
+            programs = cached
             repairStaleSplitWorkouts()
-            print("[AppState] Loaded \(fetched.count) program(s) from Supabase")
-        } catch {
-            print("[AppState] Could not load programs from Supabase: \(error)")
         }
+        let store = ProgramStore(userID: userID, root: programStoreRoot)
+        do {
+            let remote = try await programBackend.fetch(userID)
+            // Signed out or switched account while the fetch was in the air
+            guard cloudUserID == userID else { return }
+            let owed = Set(programsOwed().map(\.id))
+            let plan = ProgramSync.reconcile(local: programs, unsent: owed, deletes: pendingProgramDeletes, remote: remote)
+            syncedPrograms = Dictionary(remote.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            hasServerCopy = true
+            unsentProgramIDs = plan.send
+            // Programmes that are gone from the server are gone from the device
+            let kept = Set(plan.programs.map(\.id))
+            for id in storedPrograms.keys where !kept.contains(id) {
+                store.remove(id)
+                storedPrograms[id] = nil
+            }
+            programs = plan.programs
+            repairStaleSplitWorkouts()
+            print("[AppState] Loaded \(remote.count) program(s) from Supabase; \(plan.send.count) to send, \(plan.delete.count) to delete")
+        } catch {
+            print("[AppState] Could not load programs from Supabase: \(error). Showing the \(programs.count) on this device")
+        }
+        // The week moves with the calendar; the main screen checked before
+        // the programmes were in
+        syncProgramWeeks()
     }
 
     // MARK: - Load Exercises from Supabase
@@ -796,6 +991,8 @@ class AppState {
     func completeOnboarding(user: User, isGuest: Bool) {
         self.isGuest = isGuest
         _strengthProfile = nil
+        var user = user
+        if !isGuest { user.injuries = user.injuries.map(Self.withPhaseHeld) }
         currentUser = user
         selectedInjuries = user.injuries
         hasCompletedOnboarding = true
@@ -809,6 +1006,7 @@ class AppState {
     func signIn(_ auth: AuthenticatedUser) async -> Bool {
         isGuest = false
         _strengthProfile = nil
+        resetProgramSyncState()
         currentUser = User(id: auth.id, name: auth.name, email: auth.email, equipment: Equipment.allCases)
         isAuthenticated = true
         if let remote = try? await SupabaseService.fetchUserInjuries(userID: auth.id.uuidString) {
@@ -887,12 +1085,13 @@ class AppState {
     /// Deletes the account on the server, then clears everything local.
     func deleteAccount() async throws {
         try await AuthService.shared.deleteAccount()
-        signOut()
+        signOut(discardingPrograms: true)
     }
 
     /// A guest who made an account: keep everything they built, now under their id.
     func convertGuest(to auth: AuthenticatedUser) {
-        let injuries = selectedInjuries
+        // From here the server's rules move each injury's phase
+        let injuries = selectedInjuries.map(Self.withPhaseHeld)
         let savedPrograms = programs
         let previous = currentUser
         isGuest = false
@@ -911,12 +1110,38 @@ class AppState {
         let userID = auth.id.uuidString
         Task {
             for injury in injuries { try? await SupabaseService.saveUserInjury(injury, userID: userID) }
-            for program in savedPrograms { try? await SupabaseService.saveUserProgram(program, userID: userID) }
         }
+        // Everything the guest built is new to the account: all of it is owed
+        resetProgramSyncState()
+        loadProgramStoreIfNeeded(userID)
+        unsentProgramIDs.formUnion(savedPrograms.map(\.id))
+        scheduleProgramSync()
     }
 
-    func signOut() {
-        Task { await AuthService.shared.signOut() }
+    /// The hand-over of the last sign-out, so a test can wait for it.
+    @ObservationIgnored private(set) var signOutTask: Task<Void, Never>?
+
+    /// - Parameter discardingPrograms: true when the account itself is gone,
+    ///   so nothing is owed to it and nothing of it stays on the device.
+    func signOut(discardingPrograms: Bool = false) {
+        // What this account is still owed goes out while its session is valid
+        var owed: ProgramHandover?
+        if let userID = cloudUserID {
+            loadProgramStoreIfNeeded(userID)
+            if discardingPrograms {
+                ProgramStore(userID: userID, root: programStoreRoot).removeAll()
+            } else {
+                owed = ProgramHandover(
+                    userID: userID, programs: programs, owed: programsOwed(), deletes: pendingProgramDeletes,
+                    backend: programBackend, root: programStoreRoot
+                )
+            }
+        }
+        resetProgramSyncState()
+        signOutTask = Task {
+            if let owed { await owed.settle() }
+            await AuthService.shared.signOut()
+        }
         // The user goes first so the injury sync below has no account to write to
         currentUser = nil
         isAuthenticated = false
@@ -1134,7 +1359,6 @@ class AppState {
     func applyFlareGuardToPrograms(excludingWorkoutID: UUID? = nil) {
         let rules = flareGuard
         guard !rules.isEmpty else { return }
-        var touched: [Workout] = []
         for p in programs.indices {
             let window = programs[p].currentWeek...(programs[p].currentWeek + 1)
             for w in programs[p].workouts.indices
@@ -1143,14 +1367,6 @@ class AppState {
                 && window.contains(programs[p].workouts[w].weekNumber) {
                 if let rewritten = rules.rewrite(programs[p].workouts[w]) {
                     programs[p].workouts[w] = rewritten
-                    touched.append(rewritten)
-                }
-            }
-        }
-        if let cloud = cloudUserID, !touched.isEmpty {
-            Task {
-                for workout in touched {
-                    try? await SupabaseService.upsertProgramWorkout(workout, userID: cloud)
                 }
             }
         }
@@ -1267,6 +1483,53 @@ class AppState {
 
     func removeInjury(_ injury: Injury) {
         selectedInjuries.removeAll { $0.id == injury.id }
+        mirrorInjuriesToUser()
+    }
+
+    /// Adds an injury, or replaces the one it changes: the same id first,
+    /// then the same spot on the body (one injury per region and side).
+    func saveInjury(_ injury: Injury) {
+        let injury = cloudUserID == nil ? injury : Self.withPhaseHeld(injury)
+        var injuries = selectedInjuries
+        if let index = injuries.firstIndex(where: { $0.id == injury.id })
+            ?? injuries.firstIndex(where: { $0.bodyPart == injury.bodyPart && $0.side == injury.side }) {
+            // A phase the person changed here (a step in the rehab check-in,
+            // a restated start date) restarts the server's days-in-phase count
+            if injuries[index].id == injury.id, injuries[index].currentPhase != injury.currentPhase {
+                phaseEnteredIDs.insert(injury.id)
+            }
+            injuries[index] = injury
+        } else {
+            injuries.append(injury)
+        }
+        selectedInjuries = injuries
+        mirrorInjuriesToUser()
+    }
+
+    /// Ids whose phase the person has just changed; read once by the next
+    /// injury sync.
+    @ObservationIgnored private var phaseEnteredIDs: Set<UUID> = []
+
+    /// For a signed-in person the server owns the rehab phase: it starts
+    /// where the injury's age and pain put it, and from there the server's
+    /// rules move it (enough clean sessions, pain within limits, a flare).
+    /// Holding the phase on the injury keeps the app on the server's phase
+    /// instead of drifting ahead of it as the weeks pass. A guest has no
+    /// server, so a guest's phase keeps following age and pain on the device.
+    static func withPhaseHeld(_ injury: Injury) -> Injury {
+        guard injury.phaseOverride == nil else { return injury }
+        var held = injury
+        held.phaseOverride = injury.currentPhase
+        return held
+    }
+
+    /// The profile keeps its own copy of the injuries. Read, change, write
+    /// back: assigning through `currentUser?.injuries` while reading
+    /// `currentUser` on the same line is an overlapping access.
+    private func mirrorInjuriesToUser() {
+        guard var user = currentUser, user.injuries != selectedInjuries else { return }
+        user.injuries = selectedInjuries
+        currentUser = user
     }
 
     func isRegionInjured(_ region: TappableBodyRegion) -> Bool {
@@ -1301,9 +1564,19 @@ class AppState {
             old.first(where: { $0.id == inj.id }) != inj
         }
 
+        // Injuries the person has just moved into a new phase (see `saveInjury`)
+        let entering = phaseEnteredIDs
+        phaseEnteredIDs = []
+
         Task {
             for inj in addedOrChanged {
-                try? await SupabaseService.saveUserInjury(inj, userID: userID)
+                // The phase is the app's to set when the injury is new and
+                // when the person moved it. Otherwise it is the server's:
+                // its rehab rules advance and regress it.
+                let entered = entering.contains(inj.id)
+                try? await SupabaseService.saveUserInjury(
+                    inj, userID: userID, sendPhase: entered || !oldIDs.contains(inj.id), phaseEntered: entered
+                )
             }
             for inj in removed {
                 try? await SupabaseService.deleteUserInjury(id: inj.id, userID: userID)
@@ -1330,13 +1603,18 @@ class AppState {
     }
 
     /// Populates `selectedInjuries` from the user's profile injuries (legacy path).
+    ///
+    /// This runs every time the profile changes, and it used to fetch the
+    /// server's injuries as well. An injury edit saves the injury and then
+    /// updates the profile, so the fetch raced the save: when the fetch came
+    /// back first it put the old injury back and sent that to the server. The
+    /// server's injuries are fetched where they can change: at sign-in and
+    /// after the rehab rules have run (`runRehabProgression`).
     func syncInjuriesFromUser() {
         let userInjuries = currentUser?.injuries.filter(\.isActive) ?? []
         if selectedInjuries.isEmpty && !userInjuries.isEmpty {
             selectedInjuries = userInjuries
         }
-        // Also pull from Supabase — remote may have more recent data
-        loadInjuriesFromSupabase()
     }
 
     /// Updates the user's injury list and re-syncs to the filter pipeline.
@@ -1387,33 +1665,8 @@ class AppState {
 
             programs[pIdx].workouts[wIdx].isCompleted = true
             programs[pIdx].workouts[wIdx].completedAt = Date()
-            let completedWorkout = programs[pIdx].workouts[wIdx]
 
-            // 3. Save the completed workout, then the session's logs (one row
-            //    per exercise; the rehab rules read sessions and pain from these)
-            if let cloud {
-                try? await SupabaseService.upsertProgramWorkout(completedWorkout, userID: cloud)
-                for log in exercises {
-                    let done = log.sets.filter(\.isCompleted)
-                    guard !done.isEmpty, let sourceID = log.workoutItem.exercise.sourceId else { continue }
-                    let flare = flareByExercise[log.workoutItem.exercise.id]
-                    try? await SupabaseService.logExerciseSession(
-                        userID: cloud,
-                        programID: workout.programId,
-                        exerciseID: sourceID,
-                        setsCompleted: done.count,
-                        repsCompleted: done.map { String($0.reps) }.joined(separator: ","),
-                        weightLbs: done.map(\.weight).max().flatMap { $0 > 0 ? $0 : nil },
-                        rpe: nil,
-                        painDuring: flare?.painLevel,
-                        userInjuryID: flare?.injuryId
-                    )
-                }
-                // 3a. Let the server's rehab rules react to the new session
-                await runRehabProgression()
-            }
-
-            // 3b. Local double progression: recompute the recommended load for
+            // 2b. Local double progression: recompute the recommended load for
             //     every lift logged with a weight and push it to all future
             //     occurrences in this program. Instant and offline-safe.
             var decisions: [UUID: ProgressiveOverloadService.Decision] = [:]
@@ -1434,34 +1687,55 @@ class AppState {
                     strengthProfile.recordSessionOutcome(exerciseID: exerciseID, fellShort: d.fellShort)
                 }
             }
-            var touched: [Workout] = []
             for i in programs[pIdx].workouts.indices where !programs[pIdx].workouts[i].isCompleted {
-                var changed = false
                 for e in programs[pIdx].workouts[i].exercises.indices {
                     guard let d = decisions[programs[pIdx].workouts[i].exercises[e].exercise.id] else { continue }
                     programs[pIdx].workouts[i].exercises[e].prescribedWeightLbs = d.weight
                     // Its own field: the injury advice and the person's own
                     // note on this lift stay where they are
                     programs[pIdx].workouts[i].exercises[e].loadNote = d.note
-                    changed = true
-                }
-                if changed { touched.append(programs[pIdx].workouts[i]) }
-            }
-            if let cloud {
-                for w in touched {
-                    try? await SupabaseService.upsertProgramWorkout(w, userID: cloud)
                 }
             }
 
-            // 3c. Advance the program week once every workout in it is done
+            // 2c. Advance the program week once every workout in it is done
             let week = programs[pIdx].currentWeek
             let weekDone = programs[pIdx].workouts.filter { $0.weekNumber == week }.allSatisfy(\.isCompleted)
             if weekDone && week < programs[pIdx].lengthWeeks.rawValue {
                 programs[pIdx].currentWeek = week + 1
             }
+            // The programme itself (completion, loads, week) is saved for a
+            // signed-in person by these changes (`programs.didSet`)
+
+            // 3. Send the session's logs (one row per exercise; the rehab
+            //    rules read sessions and pain from these). Last on purpose:
+            //    with a weak signal these calls can take a long time, and the
+            //    recommended loads and the week used to wait behind them.
+            if let cloud {
+                for log in exercises {
+                    let done = log.sets.filter(\.isCompleted)
+                    guard !done.isEmpty, let sourceID = log.workoutItem.exercise.sourceId else { continue }
+                    let flare = flareByExercise[log.workoutItem.exercise.id]
+                    try? await SupabaseService.logExerciseSession(
+                        userID: cloud,
+                        programID: workout.programId,
+                        exerciseID: sourceID,
+                        setsCompleted: done.count,
+                        repsCompleted: done.map { String($0.reps) }.joined(separator: ","),
+                        weightLbs: done.map(\.weight).max().flatMap { $0 > 0 ? $0 : nil },
+                        rpe: nil,
+                        painDuring: flare?.painLevel,
+                        userInjuryID: flare?.injuryId
+                    )
+                }
+                // 3a. Let the server's rehab rules react to the new session
+                await runRehabProgression()
+            }
+
+            // The programme list may have changed while the logs were sent
+            guard let current = programs.firstIndex(where: { $0.id == workout.programId }) else { return }
 
             // 4. Find the next incomplete workout in this program
-            let incomplete = programs[pIdx].workouts.filter { !$0.isCompleted }
+            let incomplete = programs[current].workouts.filter { !$0.isCompleted }
             let nextWorkout: Workout? = incomplete.sorted { (a: Workout, b: Workout) -> Bool in
                 if a.weekNumber != b.weekNumber { return a.weekNumber < b.weekNumber }
                 return a.dayNumber < b.dayNumber
@@ -1509,33 +1783,28 @@ class AppState {
                     completedSession: sessionSummary,
                     nextWorkout: next,
                     strengthProfile: profileSnapshot,
-                    goal: programs[pIdx].goal,
+                    goal: programs[current].goal,
                     experienceLevel: user.experienceLevel,
                     weekNumber: next.weekNumber,
                     injuries: selectedInjuries
                 )
 
                 // 8. Apply the adapted prescriptions to the next workout
-                guard let nIdx = programs[pIdx].workouts.firstIndex(where: { $0.id == next.id }) else { return }
+                guard let nIdx = programs[current].workouts.firstIndex(where: { $0.id == next.id }) else { return }
                 for adapted in result.adaptedExercises {
-                    if let eIdx = programs[pIdx].workouts[nIdx].exercises.firstIndex(where: { $0.id == adapted.id }) {
-                        programs[pIdx].workouts[nIdx].exercises[eIdx].sets = adapted.sets
-                        programs[pIdx].workouts[nIdx].exercises[eIdx].reps = adapted.reps
+                    if let eIdx = programs[current].workouts[nIdx].exercises.firstIndex(where: { $0.id == adapted.id }) {
+                        programs[current].workouts[nIdx].exercises[eIdx].sets = adapted.sets
+                        programs[current].workouts[nIdx].exercises[eIdx].reps = adapted.reps
                         // The local double-progression decision is authoritative for load;
                         // the AI only fills in lifts it couldn't be computed for.
-                        let exId = programs[pIdx].workouts[nIdx].exercises[eIdx].exercise.id
+                        let exId = programs[current].workouts[nIdx].exercises[eIdx].exercise.id
                         if decisions[exId] == nil, adapted.prescribedWeightLbs > 0 {
-                            programs[pIdx].workouts[nIdx].exercises[eIdx].prescribedWeightLbs = adapted.prescribedWeightLbs
+                            programs[current].workouts[nIdx].exercises[eIdx].prescribedWeightLbs = adapted.prescribedWeightLbs
                         }
                         if decisions[exId] == nil, let note = adapted.coachNote {
-                            programs[pIdx].workouts[nIdx].exercises[eIdx].loadNote = note
+                            programs[current].workouts[nIdx].exercises[eIdx].loadNote = note
                         }
                     }
-                }
-
-                // 9. Save the updated next workout to Supabase
-                if let cloud {
-                    try? await SupabaseService.upsertProgramWorkout(programs[pIdx].workouts[nIdx], userID: cloud)
                 }
             } catch {
                 print("[AppState] adaptNextWorkout failed: \(error) — next workout keeps current prescriptions")

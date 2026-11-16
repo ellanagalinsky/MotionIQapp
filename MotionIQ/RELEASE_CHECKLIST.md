@@ -76,6 +76,21 @@ Legend: **[Reject]** App Review or App Store Connect will refuse it ·
 - [ ] **Demo account for review** – reviewers need a confirmed login. Create
       one, note it in App Review Information. Guest mode helps but is not a
       substitute.
+- [x] **Signed-in programmes are saved [Broken]** – fixed 2026-11-16. A
+      programme was written to the server once, when it was created, so an
+      account lost completed workouts, logged loads and deletes on the next
+      launch. Every change is now saved to the device and the server, kept
+      when there is no signal and sent later. Details in
+      `PROGRAM_ALGORITHM_REVIEW.md`, "Phase 5 changes".
+- [ ] **Check program saving once with a real account** – tested against
+      a stand-in server and the live database rules, but not yet in the
+      running app with a sign-in. Sign in, build a program, finish a
+      workout with a logged weight, close and reopen: it should all still
+      be there. Do this before TestFlight.
+- [x] **Injuries can be added and edited after setup [Broken]** – fixed
+      2026-11-13. The Body tab and Profile opened a desktop-sized panel
+      whose Save and Cancel were off-screen on a phone. Both now use the
+      first-run injury sheet, which also asks when the injury started.
 - [x] **Five remaining crash sites** – fixed 2026-10-14. Every
       `Dictionary(uniqueKeysWithValues:)` in the program builder, prehab
       selector and AI classifier now tolerates duplicate keys.
@@ -163,8 +178,10 @@ Legend: **[Reject]** App Review or App Store Connect will refuse it ·
       builds every goal × day count × experience × injury scenario from a
       fixture catalog and checks session sizes, lengths, repeats and that
       nothing the safety engine blocks reaches an injured person, plus unit
-      tests for load progression, muscle mapping and protocol doses. 13
-      tests, all passing; the command is in `PROGRAM_ALGORITHM_REVIEW.md`.
+      tests for load progression, muscle mapping and protocol doses. 33
+      tests as of 2026-11-16, all passing, now also covering program
+      saving, injury onset and mobility days; the command is in
+      `PROGRAM_ALGORITHM_REVIEW.md`.
 - [ ] **Logging** – 71 `print` calls including a connectivity probe on every
       launch; fine for now, move to `Logger` before you rely on logs.
 

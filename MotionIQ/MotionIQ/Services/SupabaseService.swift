@@ -215,22 +215,16 @@ enum SupabaseService {
 
     // MARK: - User Programs (write)
 
-    /// Persists a generated program to the `user_programs` table.
+    /// Saves a programme to `user_programs`: inserted the first time,
+    /// replaced every time after. The row's `payload` is the whole programme
+    /// and is the copy the app reads back (`fetchUserPrograms`), so it has to
+    /// be saved again whenever the programme changes: a completed workout, a
+    /// logged load, a re-plan, a cancelled programme. It used to be inserted
+    /// once, when the programme was created, and never again.
     ///
-    /// Expected DB schema:
-    /// ```
-    /// create table user_programs (
-    ///   program_id text primary key,
-    ///   user_id   uuid references auth.users not null,
-    ///   payload   jsonb not null,
-    ///   is_active boolean default true,
-    ///   created_at timestamptz default now()
-    /// );
-    /// ```
+    /// `program_id` is unique in the table, which is what the upsert merges on.
     static func saveUserProgram(_ program: Program, userID: String) async throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let payloadData = try encoder.encode(program)
+        let payloadData = try ProgramStore.encoder.encode(program)
         guard let payloadJSON = try? JSONSerialization.jsonObject(with: payloadData) else {
             throw ServiceError.encodingFailed
         }
@@ -242,8 +236,21 @@ enum SupabaseService {
             UserProgramColumns.isActive: program.isActive
         ]
 
-        try await post(table: DBTables.userPrograms, body: row)
+        try await upsert(table: "\(DBTables.userPrograms)?on_conflict=\(UserProgramColumns.programId)", body: row)
         print("[Supabase] Saved program \(program.id) to user_programs")
+    }
+
+    /// Deletes a programme, and the per-workout rows written beside it.
+    static func deleteUserProgram(id: UUID, userID: String) async throws {
+        try await delete(
+            table: DBTables.userPrograms,
+            query: "\(UserProgramColumns.programId)=eq.\(id.uuidString)&\(UserProgramColumns.userId)=eq.\(userID)"
+        )
+        try? await delete(
+            table: DBTables.programWorkouts,
+            query: "\(ProgramWorkoutColumns.programId)=eq.\(id.uuidString)&\(ProgramWorkoutColumns.userId)=eq.\(userID)"
+        )
+        print("[Supabase] Deleted program \(id) from user_programs")
     }
 
     // MARK: - User Programs (read)
@@ -271,16 +278,28 @@ enum SupabaseService {
             throw ServiceError.httpError(statusCode: -1, body: "user_programs fetch failed")
         }
 
-        // Each row is { program_id, user_id, payload: {...Program JSON...}, is_active }
-        struct ProgramRow: Decodable {
-            let payload: Program
-            enum CodingKeys: String, CodingKey { case payload }
-        }
+        return try decodePrograms(fromRows: data)
+    }
 
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let rows = try decoder.decode([ProgramRow].self, from: data)
-        return rows.map(\.payload)
+    /// Reads programmes out of `user_programs` rows
+    /// (`{ program_id, user_id, payload: {…Program JSON…}, is_active }`).
+    /// A row whose payload no longer reads is skipped: one bad programme
+    /// must not hide all the others.
+    static func decodePrograms(fromRows data: Data) throws -> [Program] {
+        struct ProgramRow: Decodable {
+            let payload: Program?
+            enum CodingKeys: String, CodingKey { case payload }
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                payload = try? container.decode(Program.self, forKey: .payload)
+            }
+        }
+        let rows = try ProgramStore.decoder.decode([ProgramRow].self, from: data)
+        let programs = rows.compactMap(\.payload)
+        if programs.count < rows.count {
+            print("[Supabase] Skipped \(rows.count - programs.count) program row(s) that could not be read")
+        }
+        return programs
     }
 
     // MARK: - Program Workouts (write)
@@ -419,6 +438,12 @@ enum SupabaseService {
     // MARK: - Program Workout Upsert (used after workout completion)
 
     /// Upserts a program workout row — inserts on first save, updates on completion.
+    ///
+    /// Not called any more. `program_workouts.program_id` is a foreign key to
+    /// `user_programs.id`, the table's own surrogate id, and the app sends
+    /// the programme's id, so every one of these writes was rejected and the
+    /// table has never held a row. Nothing reads it either: the programme
+    /// payload in `user_programs` carries each workout (`saveUserProgram`).
     static func upsertProgramWorkout(_ workout: Workout, userID: String) async throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -573,23 +598,64 @@ enum SupabaseService {
 
     /// Upserts a single injury row. Uses the Injury's UUID as the primary key
     /// so re-saving an existing injury updates it rather than inserting a duplicate.
-    static func saveUserInjury(_ injury: Injury, userID: String) async throws {
+    ///
+    /// - Parameters:
+    ///   - sendPhase: false for a change to an injury the server already has
+    ///     that does not touch its phase. The server's rehab rules own the
+    ///     phase from then on, and a stale copy must not overwrite it.
+    ///   - phaseEntered: true when the person has just moved the injury into
+    ///     a new phase (a manual step in the rehab check-in, or a restated
+    ///     start date), so the server's days-in-phase count restarts.
+    static func saveUserInjury(
+        _ injury: Injury, userID: String, sendPhase: Bool = true, phaseEntered: Bool = false
+    ) async throws {
+        try await upsert(
+            table: DBTables.userInjuries,
+            body: userInjuryRow(injury, userID: userID, sendPhase: sendPhase, phaseEntered: phaseEntered)
+        )
+    }
+
+    /// The table's word for an injury on both sides is "bilateral"; the
+    /// app's is "both". Sent as it was, the row broke the table's side rule
+    /// and the injury was never saved: every two-sided injury, which is how
+    /// the body map files the lower back.
+    static func serverSide(_ side: Side) -> String {
+        side == .both ? "bilateral" : side.rawValue
+    }
+
+    static func side(fromServer value: String) -> Side {
+        value == "bilateral" ? .both : (Side(rawValue: value) ?? .center)
+    }
+
+    /// The `user_injuries` row for an injury.
+    ///
+    /// `date_reported` is when the injury started (the person's answer), and
+    /// `rehab_phase` is the phase it is in: worked out from that start and the
+    /// pain for a new injury, the server's own afterwards. Without the phase
+    /// the insert trigger files every new injury under its diagnosis's default
+    /// phase whatever its age. A diagnosis or note that was cleared is sent as
+    /// null so the old value does not linger.
+    static func userInjuryRow(
+        _ injury: Injury, userID: String, sendPhase: Bool = true, phaseEntered: Bool = false, now: Date = Date()
+    ) -> [String: Any] {
         let formatter = ISO8601DateFormatter()
         var row: [String: Any] = [
             UserInjuryColumns.id:           injury.id.uuidString,
             UserInjuryColumns.userId:       userID,
             UserInjuryColumns.bodyPart:     injury.bodyPart.rawValue,
             UserInjuryColumns.severity:     injury.severity.rawValue,
-            UserInjuryColumns.side:         injury.side.rawValue,
+            UserInjuryColumns.side:         serverSide(injury.side),
             UserInjuryColumns.name:         injury.name,
             UserInjuryColumns.isActive:     injury.isActive,
             UserInjuryColumns.dateReported: formatter.string(from: injury.dateReported),
+            UserInjuryColumns.catalogId:    injury.catalogId ?? NSNull(),
+            UserInjuryColumns.notes:        injury.notes ?? NSNull(),
+            UserInjuryColumns.symptoms:     injury.symptoms.map(\.rawValue),
         ]
-        if let c = injury.catalogId  { row[UserInjuryColumns.catalogId]  = c }
-        if let n = injury.notes      { row[UserInjuryColumns.notes]      = n }
-        if let p = injury.painScore  { row[UserInjuryColumns.painScore]  = p }
-        row[UserInjuryColumns.symptoms] = injury.symptoms.map(\.rawValue)
-        try await upsert(table: DBTables.userInjuries, body: row)
+        if let p = injury.painScore { row[UserInjuryColumns.painScore] = p }
+        if sendPhase || phaseEntered { row[UserInjuryColumns.rehabPhase] = injury.currentPhase.serverValue }
+        if phaseEntered { row[UserInjuryColumns.phaseEnteredAt] = formatter.string(from: now) }
+        return row
     }
 
     // MARK: - Daily check-ins
@@ -1875,7 +1941,7 @@ struct SupabaseUserInjury: Codable {
     func toInjury() -> Injury {
         let bp = BodyPart(rawValue: bodyPart) ?? .lowerBack
         let sev = Severity(rawValue: severity) ?? .mild
-        let sd = Side(rawValue: side) ?? .center
+        let sd = SupabaseService.side(fromServer: side)
         let date = ISO8601DateFormatter().date(from: dateReported) ?? Date()
         return Injury(
             id: UUID(uuidString: id) ?? UUID(),

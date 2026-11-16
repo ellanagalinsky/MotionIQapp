@@ -666,3 +666,128 @@ Strength, 8 weeks, 4 days, 60 min:
 - **Short Hyrox sessions**: at 30 minutes a compromised run has no room for
   its stations and the long run never grows. The station list is also thin
   without sleds and ergs (two step-up variants in one circuit).
+
+## Phase 5 changes (2026-11-13 → 11-16): the three items Phase 4 left open
+
+### Signed-in programmes are saved
+
+What was wrong, all of it for signed-in people only (a guest's programmes
+live in memory and the app says so):
+
+- `user_programs.payload` was inserted once, when a programme was created.
+  Completed workouts, logged loads, the current week, re-plans, cancelled
+  and deleted programmes were all gone on the next launch.
+- The per-workout rows meant to carry those changes never landed:
+  `program_workouts.program_id` is a foreign key to the table's own
+  surrogate id and the app sent the programme's id, so every write was
+  rejected (the table has never held a row). Nothing read it either.
+- Finishing a workout waited for the network before working out the next
+  loads, so with a weak signal the recommendations and the week arrived
+  late or not at all.
+
+What happens now:
+
+- **Every change is saved.** `AppState.programs` saves on change: to the
+  device at once (`ProgramStore`, one file per programme under Application
+  Support) and to the server half a second later as an upsert on
+  `program_id` (`SupabaseService.saveUserProgram`). Leaving the app sends
+  at once, with a background task so the save can finish.
+- **No signal is fine.** What could not be sent is remembered as unsent and
+  goes out on the next foreground or launch. At launch the device's copy is
+  on screen first; then the two copies are reconciled
+  (`ProgramSync.reconcile`): a programme with unsent changes keeps the
+  device's version, every other takes the server's, and one deleted
+  elsewhere disappears.
+- **Deletes reach the server** (`deleteUserProgram`), and a delete made
+  offline stays deleted until the server has been told.
+- **Signing out** sends what is still owed first; when all of it arrives
+  nothing of the account stays on the phone (`ProgramHandover`).
+- Finishing a workout now does everything local first (completion, next
+  loads, the week) and the network calls after.
+- `program_workouts` is no longer written. The table can be dropped or
+  repurposed; nothing depends on it.
+
+Found on the way, same accounts-only theme:
+
+- **Two-sided injuries were never saved.** The table allows `bilateral`;
+  the app sent `both`, which the side check rejected. The body map files
+  the lower back as both sides, so this was common. Mapped in both
+  directions now.
+- **An injury edit could be undone by a race.** Every profile change
+  fetched the server's injuries, so an edit (save, then profile update)
+  raced its own save and could put the old injury back. The fetch now
+  happens at sign-in and after the rehab rules run.
+- A cleared diagnosis or note is sent as null instead of being left out.
+
+### "When did it start?"
+
+- `InjuryOnset`: in the last 2 weeks, 2 to 6 weeks ago, 6 weeks to 3
+  months ago, more than 3 months ago, cut at the phase engine's own
+  thresholds. The answer sets `Injury.dateReported`, so the first plan
+  uses the right phase: a knee that has been sore for a year is no longer
+  held to acute rules for a fortnight.
+- For an account the starting phase goes to the server with the new injury
+  (the insert trigger used to file every injury under its diagnosis's
+  default phase), and from there the server's rehab rules move it. The app
+  holds the phase on the injury (`AppState.withPhaseHeld`) so it does not
+  drift ahead of the server as the weeks pass. A guest's phase keeps
+  following age and pain on the device.
+- **One injury sheet.** `InjuryEntrySheet` now adds and edits, from
+  first-run setup, the Body tab and the Profile. The Body tab and Profile
+  used a floating panel built for a desktop window (480 × 600 points): on a
+  phone its Save and Cancel sat off the right edge, so an injury could not
+  be added or changed after setup. It also rebuilt the injury from scratch
+  on save and dropped the diagnosis, symptoms, side and history. The panel
+  is gone (`InjuryDetailSheet.swift`, in the Trash). The type picker that
+  precedes the sheet on the Body tab now scrolls with Continue pinned; the
+  button used to fall off the half-height sheet.
+
+### Mobility days are mobility
+
+- `MobilityPlanner` fills a mobility day from the rows the catalog files as
+  range of motion (68 of them): the injured area's own work first (up to
+  two rows, at most half the day), then one row per body area in rotation,
+  so two mobility days in a week differ. Four of the five rows are range of
+  motion and one is gentle activation (two on the calisthenics week's
+  "Mobility & Prehab"). Nothing loaded: joint-load score 1 only.
+- Rows that are rehab for one condition (nerve flossing, tendon gliding)
+  reach only the person with that condition.
+- A subacute ACL's "Mobility & Recovery" was: split squat, bear reach,
+  hamstring heel dig, single-leg RDL, Spanish squat hold. It is now: knee
+  extension range, straight-leg march, groin stretch, wall angel and an
+  inchworm; the week's second mobility day swaps in a calf stretch and a
+  band walk.
+
+### Tests and verification
+
+33 planner tests, all passing (2026-11-16). New: onset and phase, the
+injury row sent to the server, the programme payload round trip (and a bad
+row not hiding the others), reconciliation, the device store, mobility
+days, and `signedInProgrammesPersist`, which drives the real `AppState`
+against a stand-in server through build, complete, relaunch, offline,
+relaunch with a stale server copy, cancel, delete, offline delete and
+sign-out.
+
+The database side was checked against the live project in a transaction
+that was rolled back: the upsert replaces instead of duplicating, another
+user cannot see the row, the delete removes it, `bilateral` is accepted and
+`both` is not, and a starting phase sent with a new injury is kept.
+
+In the simulator, as a guest: adding an injury from the Body tab, editing
+and removing one from the Profile, the phase following the onset answer
+(and the programme re-planning to match), and the new mobility days.
+
+**Not done: a run with a real account in the running app.** It needs a
+sign-in, which is the owner's to do. Sign in, build a programme, finish a
+workout with a logged weight, close and reopen the app: the workout should
+still be done and the load still recommended.
+
+### Left for later
+
+- **Two devices at once**: the last device to save wins, for the whole
+  programme. Fine for one phone; a merge per workout is the next step if
+  people use two.
+- **Prehab rows in the main catalog have no phase label** (carried over).
+- **Short Hyrox sessions** and the thin station list (carried over).
+- The Body tab's two-step add (type picker, then the sheet) could be one
+  step: the sheet already asks what the injury is.

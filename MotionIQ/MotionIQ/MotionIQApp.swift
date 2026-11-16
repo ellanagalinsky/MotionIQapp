@@ -19,8 +19,10 @@ struct MotionIQApp: App {
             .preferredColorScheme(themeManager.preferredColorScheme)
             .task {
                 await appState.restoreSession()
-                await appState.loadExercises()
+                // Programmes first: the copy on the device is on screen at
+                // once, without waiting for the exercise catalog
                 await appState.loadPrograms()
+                await appState.loadExercises()
                 await appState.strengthProfile.loadFromSupabase()
                 // Programmes just loaded may have been planned for an injury
                 // state that has since moved on

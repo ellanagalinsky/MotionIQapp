@@ -6,7 +6,6 @@ import UIKit
 struct MainTabView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.scenePhase) private var scenePhase
-    @State private var panelPosition: CGPoint = CGPoint(x: 240, y: 360)
     @State private var showCheckIn = false
     @State private var showBuilderAfterCheckIn = false
 
@@ -46,37 +45,25 @@ struct MainTabView: View {
                     .transition(.move(edge: .bottom))
             }
 
-            // Floating injury panel
-            if let part = appState.injuryPanelBodyPart {
-                let sideHint = sideFromHint(appState.injuryPanelBodySide)
-                InjuryDetailSheet(
-                    bodyPart: part,
-                    existingInjury: existingInjury(for: part, side: sideHint),
-                    position: $panelPosition,
-                    onSave: { injury in
-                        let stamped = injury.with(side: sideHint)
-                        let idx = appState.selectedInjuries.firstIndex {
-                            $0.bodyPart == part && $0.side == sideHint
-                        }
-                        if let idx {
-                            appState.selectedInjuries[idx] = stamped
-                        } else {
-                            appState.selectedInjuries.append(stamped)
-                        }
-                        appState.currentUser?.injuries = appState.selectedInjuries
-                        appState.injuryPanelBodyPart = nil
-                    },
-                    onRemove: {
-                        appState.selectedInjuries.removeAll {
-                            $0.bodyPart == part && $0.side == sideHint
-                        }
-                        appState.currentUser?.injuries = appState.selectedInjuries
-                        appState.injuryPanelBodyPart = nil
-                    }
-                )
-                .position(x: panelPosition.x, y: panelPosition.y)
-                .zIndex(1000)
-            }
+        }
+        // Describing an injury: the Body tab asks for this sheet after a
+        // region is tapped. It used to be a floating panel sized for a
+        // desktop window; on a phone its Save and Cancel sat off-screen.
+        .sheet(item: $appState.injuryPanelBodyPart, onDismiss: {
+            appState.pendingInjuryCatalogId = nil
+        }) { part in
+            let side = sideFromHint(appState.injuryPanelBodySide)
+            let existing = existingInjury(for: part, side: side)
+            InjuryEntrySheet(
+                bodyPart: part,
+                side: existing?.side ?? side,
+                existing: existing,
+                suggestedCatalogId: appState.pendingInjuryCatalogId,
+                onSave: { appState.saveInjury($0) },
+                onRemove: { if let existing { appState.removeInjury(existing) } }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
         }
         // Straight after setup: build the program the person asked for
         .sheet(item: $appState.pendingProgramRequest) { request in
@@ -102,7 +89,14 @@ struct MainTabView: View {
                 showCheckIn = appState.needsCheckInToday
                 // Rehab phases also move with time (two and six weeks from
                 // onset), so a day away can be enough to change the plan
-                Task { await appState.replanProgramsIfInjuriesChanged() }
+                Task {
+                    await appState.replanProgramsIfInjuriesChanged()
+                    // Anything that could not be sent earlier (no signal)
+                    await appState.syncProgramsNow()
+                }
+            } else {
+                // Leaving the app: save programme changes now
+                appState.flushProgramSync()
             }
         }
         .onChange(of: appState.pendingProgramRequest) { _, request in
@@ -135,10 +129,16 @@ struct MainTabView: View {
         }
     }
 
+    /// The injury already recorded at a tapped spot, if any. A body part that
+    /// is itself one side (the left knee) holds one injury whatever side label
+    /// it was saved with. The chest and back are one body part for both
+    /// sides, so there the side has to match: a right pec is not the left pec.
     private func existingInjury(for part: BodyPart, side: Side) -> Injury? {
         if let exact = appState.selectedInjuries.first(where: {
             $0.bodyPart == part && $0.side == side
         }) { return exact }
+        let name = part.displayName
+        guard name.hasPrefix("Left ") || name.hasPrefix("Right ") else { return nil }
         return appState.selectedInjuries.first(where: { $0.bodyPart == part })
     }
 }
