@@ -15,7 +15,7 @@ struct ProgramGeneratingView: View {
                 Text("Building Your Program")
                     .font(MIQTypography.title)
                 
-                Text("Our AI is creating a personalized training plan based on your goals, experience, and limitations\(String(repeating: ".", count: dotCount))")
+                Text("Based on your goals, experience and any injuries\(String(repeating: ".", count: dotCount))")
                     .font(MIQTypography.callout)
                     .foregroundStyle(MIQColors.secondaryText)
                     .multilineTextAlignment(.center)
