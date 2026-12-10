@@ -178,10 +178,12 @@ Legend: **[Reject]** App Review or App Store Connect will refuse it ·
       builds every goal × day count × experience × injury scenario from a
       fixture catalog and checks session sizes, lengths, repeats and that
       nothing the safety engine blocks reaches an injured person, plus unit
-      tests for load progression, muscle mapping and protocol doses. 33
-      tests as of 2026-11-16, all passing, now also covering program
-      saving, injury onset and mobility days; the command is in
-      `PROGRAM_ALGORITHM_REVIEW.md`.
+      tests for load progression, muscle mapping and protocol doses. 41
+      tests as of 2026-12-10, all passing, now also covering program
+      saving, injury onset, mobility days and the paid version (7 in
+      `ProTests.swift`); the command is in `PROGRAM_ALGORITHM_REVIEW.md`.
+      Run them on an iOS 27 simulator: the two tests that buy through
+      Apple's test store are skipped on an older one (see section 6).
 - [ ] **Logging** – 71 `print` calls including a connectivity probe on every
       launch; fine for now, move to `Logger` before you rely on logs.
 
@@ -214,6 +216,73 @@ Legend: **[Reject]** App Review or App Store Connect will refuse it ·
       `.gitignore`.
 - [ ] Database changes are saved as SQL under `supabase/migrations/`; keep
       doing that for every dashboard change.
+
+## 6. MotionIQ Pro (the paid version)
+
+Decided 2026-12-10: two versions, Free and Pro. Pro is to include 10
+video form checks a month, 30 seconds each, reviewed by the owner.
+
+What is free and what is Pro today (the whole definition is
+`MotionIQ/Models/ProFeature.swift`; change it there):
+
+| | Free | Pro |
+|---|---|---|
+| Programs | Strength, Return to Working Out | All 6 |
+| Length | 4 or 8 weeks | Also 12 and 16 |
+| Running at once | 1 | Up to 4 |
+| Loads | Shown when the load should hold or drop | Every recommendation, including increases |
+| Injury safety, flare-ups, re-planning, logging, saving | Yes | Yes |
+
+- [x] **Purchase code and screen** – built 2026-12-10. `Services/ProStore.swift`
+      (StoreKit 2: plans, purchase, restore, renewals and refunds),
+      `Views/Pro/PaywallView.swift` (name, length and price of the
+      subscription, Restore Purchases, Terms of Use, Privacy Policy),
+      a "Your plan" card on Profile. A program someone already has keeps
+      running and keeps being re-planned if their Pro ends. Tested
+      2026-12-10 against Apple's test store: the plans and prices load, a
+      purchase switches Pro on and survives a relaunch, Restore Purchases
+      brings it back on a reinstall, and Pro goes when the subscription
+      runs out or is refunded. A purchase is only reported when the person
+      really ends up with Pro.
+- [ ] **Video form checks** – not built. The purchase screen does not
+      mention them, and must not until they exist (Apple rejects a purchase
+      screen that sells something the app does not have). Needs a private
+      storage bucket, tables, a review screen for the owner's account, and
+      the server checking the subscription and the monthly count. Pro
+      should not go on sale at its full price before this is in.
+- [ ] **Create the subscription in App Store Connect** – sign the Paid
+      Apps agreement and fill in bank and tax details first. Then one
+      subscription group, "MotionIQ Pro", with one auto-renewable
+      subscription whose product id is exactly `motioniq.pro.monthly`.
+      A yearly plan can be added later as `motioniq.pro.yearly` in the same
+      group; the app shows it as soon as it exists, with no update.
+- [ ] **Enrol in the App Store Small Business Program** – Apple then keeps
+      15% of each payment, not 30%.
+- [ ] **Privacy policy link [Reject]** – set `AppLinks.privacyPolicy` in
+      `Utilities/AppLinks.swift`. A screen that sells a subscription must
+      link the policy; until it is set the link is left out.
+- [ ] **Terms of use** – the purchase screen links Apple's standard
+      licence agreement. Put the same link in the App Store description,
+      or upload your own agreement in App Store Connect and change
+      `AppLinks.termsOfUse` to it.
+- [ ] **Review material** – each subscription needs a screenshot of the
+      purchase screen and a note for App Review.
+- [ ] **Try a real test purchase** – in Xcode: Product → Scheme → Edit
+      Scheme → Run → Options → StoreKit Configuration →
+      `MotionIQPro.storekit`, then run and buy; nothing is charged. Or use
+      a sandbox tester on a phone once the product exists. Debug builds
+      also have a Free / Pro switch on the Profile tab (under "Your plan")
+      to look at both versions without buying; it is not in TestFlight or
+      App Store builds.
+- [ ] **Decide the price** – `MotionIQPro.storekit` and the debug sample
+      plan say $39.99 a month as a stand-in. The real price is whatever is
+      set on the subscription in App Store Connect; the app shows that.
+- Note for running the tests: Apple's test store only accepts the app on
+  a simulator as new as Xcode itself. With Xcode 27 that means an iOS 27
+  simulator (for example iPhone 18 Pro). On the iOS 26 simulators the two
+  purchase tests are skipped. Add `-collect-test-diagnostics never` to the
+  `xcodebuild test` command, or a failing run sits for about ten minutes
+  collecting diagnostics.
 
 ---
 

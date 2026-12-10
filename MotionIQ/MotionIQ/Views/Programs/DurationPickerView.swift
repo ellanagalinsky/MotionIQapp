@@ -1,8 +1,15 @@
 import SwiftUI
 
-/// Program length. The options are `ProgramLength.allCases`, unchanged.
+/// Program length. The options are `ProgramLength.allCases`; the ones that
+/// are part of Pro carry the Pro mark and open the purchase screen.
 struct DurationPickerView: View {
+    @Environment(AppState.self) private var appState
     @Binding var selection: ProgramLength?
+    @State private var paywall: ProFeature?
+
+    private func lock(_ length: ProgramLength) -> ProFeature? {
+        ProLimits.lock(goal: nil, length: length, isPro: appState.isPro)
+    }
 
     var body: some View {
         ScrollView {
@@ -19,10 +26,16 @@ struct DurationPickerView: View {
                             title: length.displayName,
                             subtitle: length.description,
                             badge: "\(length.rawValue)",
+                            showsProTag: lock(length) != nil,
                             isSelected: selection == length
                         ) {
+                            if let feature = lock(length) {
+                                paywall = feature
+                                return
+                            }
                             withAnimation(DesignSystem.Animation.quick) { selection = length }
                         }
+                        .accessibilityHint(lock(length) != nil ? "Part of Pro. Opens the purchase screen." : "")
                     }
                 }
             }
@@ -30,11 +43,17 @@ struct DurationPickerView: View {
             .padding(.top, MIQSpacing.md)
             .padding(.bottom, MIQSpacing.xl)
         }
+        .proPaywall($paywall)
+        .onAppear {
+            // A length pre-filled from elsewhere must still be one the person can use
+            if let length = selection, lock(length) != nil { selection = nil }
+        }
     }
 }
 
 #Preview {
     DurationPickerView(selection: .constant(.eightWeeks))
+        .environment(AppState())
         .background(Color.miqBackground)
         .preferredColorScheme(.dark)
 }

@@ -95,6 +95,8 @@ struct MIQChoiceCard: View {
     let title: String
     var subtitle: String? = nil
     var badge: String? = nil
+    /// Marks a choice the free app does not include.
+    var showsProTag = false
     let isSelected: Bool
     let action: () -> Void
 
@@ -114,9 +116,12 @@ struct MIQChoiceCard: View {
                         .background(Circle().fill(isSelected ? Color.miqAccentSoft : Color.miqSurfaceOverlay))
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.miqTextPrimary)
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color.miqTextPrimary)
+                        if showsProTag { ProTag() }
+                    }
                     if let subtitle {
                         Text(subtitle)
                             .font(.miqBodySm)
@@ -125,9 +130,11 @@ struct MIQChoiceCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22, weight: .semibold))
+                // A Pro choice opens the purchase screen; it is not picked here
+                Image(systemName: showsProTag ? "lock.fill" : (isSelected ? "checkmark.circle.fill" : "circle"))
+                    .font(.system(size: showsProTag ? 16 : 22, weight: .semibold))
                     .foregroundStyle(isSelected ? Color.miqAccent : Color.miqTextTertiary.opacity(0.6))
+                    .frame(width: 26)
             }
             .padding(MIQSpacing.md)
             .background(

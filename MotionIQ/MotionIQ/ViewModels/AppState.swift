@@ -261,6 +261,30 @@ class AppState {
         return service
     }
 
+    // MARK: - MotionIQ Pro
+
+    /// Whether this person has Pro, and the plans on sale. What Pro adds is
+    /// defined in `ProFeature.swift`. A `var` so the tests can put a store
+    /// with its own settings here.
+    @ObservationIgnored var pro = ProStore()
+
+    var isPro: Bool { pro.isPro }
+
+    /// How many programmes can run at once: one on the free app, four on Pro.
+    /// Someone whose Pro has ended keeps the programmes they are running.
+    var maxActivePrograms: Int { ProLimits.maxActivePrograms(isPro: isPro) }
+
+    /// The recommended load to show for an exercise, in pounds. The free
+    /// app shows a hold or a drop and keeps increases for Pro (see
+    /// `ProLimits.visibleLoad`).
+    func visibleLoad(for item: WorkoutExercise) -> Double? {
+        ProLimits.visibleLoad(
+            recommended: item.prescribedWeightLbs,
+            lastLogged: strengthProfile.lastWeight(for: item.exercise.id),
+            isPro: isPro
+        )
+    }
+
     /// Adds a newly-generated program and activates it if there's room
     /// under the active-program cap. Single source of truth for program
     /// insertion — used by both HomeView and ProgramsListView so the
@@ -268,7 +292,7 @@ class AppState {
     func addProgram(_ program: Program) {
         let activeCount = programs.filter(\.isActive).count
         var newProgram = program
-        newProgram.isActive = activeCount < ProgramViewModel.maxActivePrograms
+        newProgram.isActive = activeCount < maxActivePrograms
         if newProgram.isActive, newProgram.startedAt == nil { newProgram.startedAt = Date() }
         // Saved for a signed-in person by the change itself (`programs.didSet`)
         programs.insert(newProgram, at: 0)

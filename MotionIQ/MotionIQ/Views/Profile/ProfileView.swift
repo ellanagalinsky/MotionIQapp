@@ -22,6 +22,8 @@ struct ProfileView: View {
                             onCreateAccount: { isCreatingAccount = true }
                         )
 
+                        ProSection()
+
                         InjuryListSection(
                             injuries: user.injuries,
                             onEdit: { injury in

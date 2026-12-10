@@ -505,10 +505,22 @@ struct HomeView: View {
 
     private func topMuscles(in workout: Workout, limit: Int) -> [MuscleGroup] {
         var counts: [MuscleGroup: Int] = [:]
+        // The order the muscles first come up in the session settles a tie,
+        // so the line reads the same every time the card is drawn
+        var order: [MuscleGroup] = []
         for we in workout.exercises {
-            for m in we.exercise.primaryMuscleGroups { counts[m, default: 0] += 1 }
+            for m in we.exercise.primaryMuscleGroups {
+                if counts[m] == nil { order.append(m) }
+                counts[m, default: 0] += 1
+            }
         }
-        return counts.sorted { $0.value > $1.value }.prefix(limit).map(\.key)
+        return order.enumerated()
+            .sorted { a, b in
+                let (ca, cb) = (counts[a.element, default: 0], counts[b.element, default: 0])
+                return ca != cb ? ca > cb : a.offset < b.offset
+            }
+            .prefix(limit)
+            .map(\.element)
     }
 
     private func phaseColor(_ phase: RehabPhase) -> Color {

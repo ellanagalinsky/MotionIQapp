@@ -99,6 +99,7 @@ class ProgramBuilderViewModel {
         injuryCatalog = appState.injuryCatalog
         rehabProtocols = appState.rehabProtocols
         currentUser = appState.currentUser
+        isPro = appState.isPro
     }
 
     /// Starts the schedule from the person's experience level, once.
@@ -111,10 +112,18 @@ class ProgramBuilderViewModel {
         selectedSessionMinutes = suggested.sessionMinutes
     }
 
+    /// Whether the person has Pro. Only the builder's questions read it:
+    /// re-planning a programme someone already has never does.
+    var isPro = false
+
     var canAdvance: Bool {
         switch builderStep {
-        case .duration: selectedDuration != nil
-        case .goal: selectedGoal != nil
+        case .duration:
+            selectedDuration != nil
+                && ProLimits.lock(goal: nil, length: selectedDuration, isPro: isPro) == nil
+        case .goal:
+            selectedGoal != nil
+                && ProLimits.lock(goal: selectedGoal, length: selectedDuration, isPro: isPro) == nil
         case .schedule: true
         case .generating: false
         case .review: generatedProgram != nil

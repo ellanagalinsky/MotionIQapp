@@ -45,8 +45,12 @@ struct ProgramBuilderView: View {
             .onAppear {
                 syncViewModel()
                 viewModel.suggestScheduleIfNeeded()
+                // Straight to building when the request is complete and the
+                // person can have it. A program type or length that needs
+                // Pro falls through to the questions, where it is marked.
                 if let goal = initialGoal, let duration = initialDuration,
-                   viewModel.builderStep == .duration {
+                   viewModel.builderStep == .duration,
+                   ProLimits.lock(goal: goal, length: duration, isPro: appState.isPro) == nil {
                     viewModel.selectedGoal = goal
                     viewModel.selectedDuration = duration
                     viewModel.builderStep = .generating
@@ -57,6 +61,8 @@ struct ProgramBuilderView: View {
             // re-sync so generation never runs against an empty pool.
             .onChange(of: appState.allExercises.count) { _, _ in syncViewModel() }
             .onChange(of: appState.rehabCatalog.count) { _, _ in syncViewModel() }
+            // Pro bought from inside the builder unlocks the choice at once
+            .onChange(of: appState.isPro) { _, _ in syncViewModel() }
             .onChange(of: viewModel.builderStep) { _, step in
                 if step == .generating { syncViewModel() }
             }

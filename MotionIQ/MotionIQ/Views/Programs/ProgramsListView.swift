@@ -4,6 +4,11 @@ struct ProgramsListView: View {
     @Environment(AppState.self) private var appState
     @State private var viewModel = ProgramViewModel()
     @State private var confirmCancel: Program?
+    @State private var paywall: ProFeature?
+
+    /// On the free app, one program at a time. Pro raises it, so there the
+    /// cap is a way in to Pro and not a dead end.
+    private var freeCapReached: Bool { !appState.isPro && viewModel.atActiveCap }
 
     private let optionColumns = [GridItem(.flexible()), GridItem(.flexible())]
 
@@ -50,6 +55,7 @@ struct ProgramsListView: View {
             }
             .environment(appState)
         }
+        .proPaywall($paywall)
         .alert(
             "Cancel program?",
             isPresented: Binding(
@@ -86,7 +92,7 @@ struct ProgramsListView: View {
             HStack {
                 MIQSectionHeader(title: "Start a new program")
                 Spacer()
-                Text("\(viewModel.activePrograms.count)/\(ProgramViewModel.maxActivePrograms) ACTIVE")
+                Text("\(viewModel.activePrograms.count)/\(viewModel.maxActivePrograms) ACTIVE")
                     .font(.system(size: 9, weight: .heavy))
                     .foregroundStyle(DesignSystem.Colors.textTertiary)
                     .tracking(1.5)
@@ -98,28 +104,49 @@ struct ProgramsListView: View {
                         forUser: appState.currentUser,
                         hasActiveInjury: !appState.selectedInjuries.isEmpty
                     )
+                    let needsPro = ProLimits.lock(goal: goal, length: nil, isPro: appState.isPro) != nil
+                    // With Pro the cap is final. Without it, a tap at the cap
+                    // (or on a Pro program) opens the purchase screen.
+                    let atFinalCap = viewModel.atActiveCap && !freeCapReached
 
                     Button {
-                        viewModel.prefilledGoal = goal
-                        viewModel.showingBuilder = true
+                        if freeCapReached {
+                            paywall = .morePrograms
+                        } else if needsPro {
+                            paywall = .programTypes
+                        } else {
+                            viewModel.prefilledGoal = goal
+                            viewModel.showingBuilder = true
+                        }
                     } label: {
-                        programOptionCard(goal: goal, available: available)
+                        programOptionCard(goal: goal, available: available, needsPro: available && needsPro)
                     }
                     .buttonStyle(.plain)
-                    .disabled(!available || viewModel.atActiveCap)
+                    .disabled(!available || atFinalCap)
                     .opacity((available && !viewModel.atActiveCap) ? 1.0 : 0.45)
                 }
             }
 
-            if viewModel.atActiveCap {
-                Text("You're at the \(ProgramViewModel.maxActivePrograms)-program cap. Cancel one to start another.")
+            if freeCapReached {
+                Button {
+                    paywall = .morePrograms
+                } label: {
+                    Text("The free app runs one program at a time. Cancel it to start another, or \(Text("get Pro").foregroundStyle(DesignSystem.Colors.accent).fontWeight(.semibold)) to run up to \(ProLimits.proActivePrograms).")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            } else if viewModel.atActiveCap {
+                Text("You're at the \(viewModel.maxActivePrograms)-program cap. Cancel one to start another.")
                     .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textTertiary)
             }
         }
     }
 
-    private func programOptionCard(goal: Goal, available: Bool) -> some View {
+    private func programOptionCard(goal: Goal, available: Bool, needsPro: Bool) -> some View {
         VStack(alignment: .leading, spacing: MIQSpacing.sm) {
             HStack {
                 Image(systemName: goal.icon)
@@ -130,6 +157,8 @@ struct ProgramsListView: View {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(DesignSystem.Colors.textTertiary)
+                } else if needsPro {
+                    ProTag()
                 }
             }
 

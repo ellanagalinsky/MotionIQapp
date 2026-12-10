@@ -8,6 +8,7 @@ struct WorkoutDetailWithNotesView: View {
     @State private var editingNoteId: UUID?
     @State private var noteText: String = ""
     @State private var showActiveWorkout = false
+    @State private var paywall: ProFeature?
 
     private var isFavorite: Bool {
         appState.isFavorite(workoutId: workout.id)
@@ -73,6 +74,7 @@ struct WorkoutDetailWithNotesView: View {
                 }
             }
         }
+        .proPaywall($paywall)
         .navigationDestination(isPresented: $showActiveWorkout) {
             ActiveWorkoutView(
                 workout: workout,
@@ -84,7 +86,11 @@ struct WorkoutDetailWithNotesView: View {
                         reps: we.reps,
                         // The planner's advice first, then the person's own note
                         reason: [we.coachNote, we.notes].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n"),
-                        prescribedWeightLbs: we.prescribedWeightLbs
+                        // What this person is shown: on the free app a hold
+                        // or a drop, on Pro every recommendation
+                        prescribedWeightLbs: appState.visibleLoad(for: we),
+                        lastLoggedWeightLbs: appState.strengthProfile.exerciseAcceptsWeight(we.exercise)
+                            ? appState.strengthProfile.lastWeight(for: we.exercise.id) : nil
                     )
                 }
             )
@@ -309,7 +315,7 @@ struct WorkoutDetailWithNotesView: View {
 
             // Recommended load lives on its own line — inside the meta row it
             // forced every token to wrap character-by-character.
-            if let weight = exercise.prescribedWeightLbs {
+            if let weight = appState.visibleLoad(for: exercise) {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Recommended load: \(appState.weightUnit.format(lbs: weight))", systemImage: "scalemass.fill")
                         .font(DesignSystem.Typography.caption.weight(.semibold))
@@ -322,6 +328,25 @@ struct WorkoutDetailWithNotesView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+            } else if !appState.isPro,
+                      appState.strengthProfile.exerciseAcceptsWeight(exercise.exercise),
+                      !exercise.exercise.isRehab {
+                // The free app keeps logging and shows a load only when it
+                // should hold or come down. What to lift next is Pro.
+                Button {
+                    paywall = .loadProgression
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "scalemass")
+                        Text("Log the weight you use. \(Text("Pro works out your next load.").foregroundStyle(DesignSystem.Colors.accent))")
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the purchase screen")
             } else if appState.strengthProfile.exerciseAcceptsWeight(exercise.exercise),
                !exercise.exercise.isRehab {
                 Label("Log the weight you use — the next session gets a recommended load", systemImage: "scalemass")

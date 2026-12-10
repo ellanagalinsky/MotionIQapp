@@ -16,6 +16,11 @@ struct WorkoutItem: Identifiable {
 
     /// Recommended working weight (lbs) carried from the program prescription.
     var prescribedWeightLbs: Double? = nil
+
+    /// What the set tracker starts on when no recommendation is shown: the
+    /// last weight the person logged for this exercise. Saves retyping it,
+    /// and is not labelled as a recommendation.
+    var lastLoggedWeightLbs: Double? = nil
 }
 
 /// Focus area of a generated workout. Caller passes this so the generator

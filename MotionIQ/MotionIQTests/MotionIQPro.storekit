@@ -1,0 +1,79 @@
+{
+  "identifier" : "4D495150",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA"
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "21571001",
+      "localizations" : [
+
+      ],
+      "name" : "MotionIQ Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "39.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6571000001",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Every program, longer plans and load recommendations",
+              "displayName" : "MotionIQ Pro Monthly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "motioniq.pro.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Pro Monthly",
+          "subscriptionGroupID" : "21571001",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "399.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6571000002",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Every program, longer plans and load recommendations",
+              "displayName" : "MotionIQ Pro Yearly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "motioniq.pro.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Pro Yearly",
+          "subscriptionGroupID" : "21571001",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

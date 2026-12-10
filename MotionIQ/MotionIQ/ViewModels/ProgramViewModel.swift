@@ -11,9 +11,11 @@ class ProgramViewModel {
     /// Reference to shared programs in AppState.
     private weak var appState: AppState?
 
-    /// Maximum simultaneous active programs. App lets users run a few
-    /// programs in parallel (e.g. Strength + Mobility & Prehab + Rehab).
-    static let maxActivePrograms = 4
+    /// Maximum simultaneous active programs: one on the free app; Pro runs
+    /// a few in parallel (e.g. Strength + Rehab). See `ProLimits`.
+    var maxActivePrograms: Int {
+        appState?.maxActivePrograms ?? ProLimits.freeActivePrograms
+    }
 
     var programs: [Program] {
         get { appState?.programs ?? [] }
@@ -36,7 +38,7 @@ class ProgramViewModel {
 
     /// True if the user has already reached the active-program cap.
     var atActiveCap: Bool {
-        activePrograms.count >= Self.maxActivePrograms
+        activePrograms.count >= maxActivePrograms
     }
 
     /// Toggles a program's active state. Respects the cap when

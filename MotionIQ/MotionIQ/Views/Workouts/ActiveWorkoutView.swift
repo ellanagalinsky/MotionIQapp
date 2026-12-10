@@ -22,8 +22,9 @@ struct ExerciseLog: Identifiable {
         self.workoutItem = item
         self.targetSets = item.sets
         self.targetReps = item.reps
-        // Prefill with the recommended load so the user only edits what differs
-        let seed = item.prescribedWeightLbs ?? 0
+        // Prefill with the recommended load so the user only edits what
+        // differs; without one, with what they lifted last time
+        let seed = item.prescribedWeightLbs ?? item.lastLoggedWeightLbs ?? 0
         self.sets = (0..<item.sets).map { _ in SetLog(weight: seed) }
     }
 }
